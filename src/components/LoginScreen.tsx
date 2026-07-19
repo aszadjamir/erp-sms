@@ -26,7 +26,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { UserRole } from '../types';
-import { loginUser, registerUser, createSchool, signInWithGoogleAuth, isUnauthorizedDomainDetected } from '../lib/firebase';
+import { loginUser, registerUser, createSchool, signInWithGoogleAuth, isUnauthorizedDomainDetected, findSchoolByCode } from '../lib/firebase';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: any) => void;
@@ -91,28 +91,33 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
   // Live lookup school code during signup
   useEffect(() => {
+    let active = true;
     if (signupRole !== 'Administrator' && signupSchoolCode.trim().length >= 3) {
-      const controller = new AbortController();
       const delayLookup = setTimeout(async () => {
         setLookupLoading(true);
         try {
-          const res = await fetch(`/api/school/lookup/${signupSchoolCode.trim()}`, { signal: controller.signal });
-          const data = await res.json();
-          if (res.ok && data.success) {
-            setLookedUpSchoolName(data.school.name);
-          } else {
-            setLookedUpSchoolName(null);
+          const school = await findSchoolByCode(signupSchoolCode.trim());
+          if (active) {
+            if (school) {
+              setLookedUpSchoolName(school.name);
+            } else {
+              setLookedUpSchoolName(null);
+            }
           }
         } catch (err) {
-          // Ignore abort errors
+          if (active) {
+            setLookedUpSchoolName(null);
+          }
         } finally {
-          setLookupLoading(false);
+          if (active) {
+            setLookupLoading(false);
+          }
         }
       }, 500);
 
       return () => {
+        active = false;
         clearTimeout(delayLookup);
-        controller.abort();
       };
     } else {
       setLookedUpSchoolName(null);

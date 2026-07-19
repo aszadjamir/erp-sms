@@ -347,60 +347,6 @@ export const createSchool = async (
   adminUid?: string
 ): Promise<SchoolInfo> => {
   const code = schoolCode.toUpperCase().trim();
-
-  // 1. Primary Layer: Call Secure Backend Express API
-  try {
-    const response = await fetch('/api/school/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, schoolCode: code, affiliationId, board, address, city, email, phone, adminUid })
-    });
-    const result = await response.json();
-    if (response.ok && result.success) {
-      const school: SchoolInfo = result.school;
-      
-      // Update local storage simulated schools
-      const schools = getSimulatedSchools();
-      if (!schools.some(s => s.schoolId === school.schoolId)) {
-        schools.push(school);
-        saveSimulatedSchools(schools);
-      }
-
-      // Sync active state in localStorage so downstream multi-tenant listeners wake up
-      const seedState: SimulatedState = {
-        teachers: INITIAL_TEACHERS,
-        sessions: INITIAL_SESSIONS,
-        attendance: [],
-        leaves: INITIAL_LEAVES,
-        proxies: INITIAL_PROXIES,
-        notifications: INITIAL_NOTIFICATIONS,
-        rules: INITIAL_RULES,
-        sectionMappings: { prePrimary: [], primary: [], secondary: [] }
-      };
-      localStorage.setItem(`school_state_${school.schoolId}`, JSON.stringify(seedState));
-
-      // Update local admin user's schoolId too if returned
-      if (result.user) {
-        const users = getSimulatedUsers();
-        const uIdx = users.findIndex(u => u.uid === result.user.uid);
-        if (uIdx !== -1) {
-          users[uIdx] = result.user;
-          saveSimulatedUsers(users);
-        }
-      }
-
-      return school;
-    } else {
-      throw new Error(result.error || 'Failed to register school.');
-    }
-  } catch (err: any) {
-    console.warn("⚠️ Secure Backend School Register API call failed. Falling back to multi-tenant client simulator...", err.message);
-    if (err.message && !err.message.includes('fetch') && !err.message.includes('Failed to fetch')) {
-      throw err;
-    }
-  }
-
-  // 2. Resilient Fallback Simulation Layer
   const schoolId = `SCH_${code}_${Math.floor(Math.random() * 9000 + 1000)}`;
 
   const newSchool: SchoolInfo = {
@@ -430,13 +376,31 @@ export const createSchool = async (
         setDoc(doc(db, 'schools', schoolId, 'settings', 'rules'), INITIAL_RULES)
       ];
       await Promise.all(batchPromises);
-    } catch (err) {
-      console.warn("⚠️ Firestore createSchool failed (likely offline/network). Seeding locally instead:", err);
-      seedLocalSchool(newSchool, code, schoolId);
+
+      // 3. Link Administrator account if provided
+      if (adminUid) {
+        await setDoc(doc(db, 'users', adminUid), { schoolId }, { merge: true });
+        await setDoc(doc(db, 'schools', schoolId, 'users', adminUid), { schoolId }, { merge: true });
+      }
+
+      return newSchool;
+    } catch (err: any) {
+      console.warn("⚠️ Firestore createSchool failed. Falling back to local write:", err);
+      if (!shouldFallbackToSimulation(err)) {
+        throw err;
+      }
     }
-  } else {
-    // Local Simulation
-    seedLocalSchool(newSchool, code, schoolId);
+  }
+
+  // Resilient Fallback Simulation Layer
+  seedLocalSchool(newSchool, code, schoolId);
+  if (adminUid) {
+    const users = getSimulatedUsers();
+    const uIdx = users.findIndex(u => u.uid === adminUid);
+    if (uIdx !== -1) {
+      users[uIdx].schoolId = schoolId;
+      saveSimulatedUsers(users);
+    }
   }
 
   return newSchool;
@@ -724,38 +688,26 @@ export const registerUser = async (
   phone?: string
 ): Promise<SchoolUser> => {
   const emailLower = email.toLowerCase().trim();
-  
-  // 1. Primary Auth Layer: Call Secure Backend API
-  try {
-    const response = await fetch('/api/auth/signup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: emailLower, password, name, role, schoolCode, phone })
-    });
-    const result = await response.json();
-    if (response.ok && result.success) {
-      if (result.token) {
-        localStorage.setItem('school_auth_token', result.token);
-      }
-      const users = getSimulatedUsers();
-      if (!users.some(u => u.uid === result.user.uid)) {
-        users.push(result.user);
-        saveSimulatedUsers(users);
-      }
-      return result.user;
-    } else {
-      throw new Error(result.error || 'Registration failed.');
-    }
-  } catch (err: any) {
-    console.warn("⚠️ Secure Backend Auth API call failed. Falling back to multi-tenant client simulator...", err.message);
-    if (err.message && !err.message.includes('fetch') && !err.message.includes('Failed to fetch')) {
-      throw err;
-    }
-  }
 
-  // 2. Resilient Fallback Simulation Layer
+  // Primary Auth Layer: Direct Firebase Auth and Firestore SDK
   if (auth && db) {
     try {
+      // Resolve schoolId from schoolCode if it is empty but schoolCode is provided
+      let finalSchoolId = schoolId;
+      if (!finalSchoolId && schoolCode) {
+        const schoolObj = await findSchoolByCode(schoolCode);
+        if (schoolObj) {
+          finalSchoolId = schoolObj.schoolId;
+        } else {
+          throw new Error(`School with code "${schoolCode}" not found.`);
+        }
+      }
+
+      // Enforce hard password validation rule (min 8 characters)
+      if (password.length < 8) {
+        throw new Error("Password must be at least 8 characters long.");
+      }
+
       // Create actual user with Firebase Authentication
       const credential = await createUserWithEmailAndPassword(auth, emailLower, password);
       const uid = credential.user.uid;
@@ -765,98 +717,65 @@ export const registerUser = async (
         email: emailLower,
         name,
         role,
-        schoolId,
+        schoolId: finalSchoolId,
         teacherId,
+        phone,
         createdAt: new Date().toISOString()
       };
 
-      // Save user profile securely into school tenants database
+      // Save user profile securely into Firestore collections
       await setDoc(doc(db, 'users', uid), newUser);
-      await setDoc(doc(db, 'schools', schoolId, 'users', uid), newUser);
+      if (finalSchoolId) {
+        await setDoc(doc(db, 'schools', finalSchoolId, 'users', uid), newUser);
+      }
 
       return newUser;
     } catch (err: any) {
-      console.warn("⚠️ Firestore/Auth registerUser failed. Attempting local simulation registration:", err);
-      
-      if (shouldFallbackToSimulation(err)) {
-        const users = getSimulatedUsers();
-        if (users.some(u => u.email === emailLower)) {
-          throw new Error("This email is already registered in the multi-tenant system.");
-        }
-
-        const uid = `uid_${Math.floor(Math.random() * 900000 + 100000)}`;
-        const newUser: SchoolUser = {
-          uid,
-          email: emailLower,
-          name,
-          role,
-          schoolId,
-          teacherId,
-          createdAt: new Date().toISOString()
-        };
-
-        users.push(newUser);
-        saveSimulatedUsers(users);
-        return newUser;
+      console.warn("⚠️ Firebase registerUser failed, trying simulation fallback if appropriate:", err);
+      if (!shouldFallbackToSimulation(err)) {
+        throw err;
       }
-      throw err;
     }
-  } else {
-    // Fallback Simulated Auth Database
-    const users = getSimulatedUsers();
-    if (users.some(u => u.email === emailLower)) {
-      throw new Error("This email is already registered in the multi-tenant system.");
-    }
-
-    const uid = `uid_${Math.floor(Math.random() * 900000 + 100000)}`;
-    const newUser: SchoolUser = {
-      uid,
-      email: emailLower,
-      name,
-      role,
-      schoolId,
-      teacherId,
-      createdAt: new Date().toISOString()
-    };
-
-    users.push(newUser);
-    saveSimulatedUsers(users);
-    return newUser;
   }
+
+  // Resilient Fallback Simulation Layer
+  let finalSchoolId = schoolId;
+  if (!finalSchoolId && schoolCode) {
+    const schools = getSimulatedSchools();
+    const found = schools.find(s => s.schoolCode === schoolCode.toUpperCase().trim());
+    if (found) {
+      finalSchoolId = found.schoolId;
+    } else {
+      throw new Error(`School with code "${schoolCode}" not found.`);
+    }
+  }
+
+  const users = getSimulatedUsers();
+  if (users.some(u => u.email === emailLower)) {
+    throw new Error("This email is already registered in the multi-tenant system.");
+  }
+
+  const uid = `uid_${Math.floor(Math.random() * 900000 + 100000)}`;
+  const newUser: SchoolUser = {
+    uid,
+    email: emailLower,
+    name,
+    role,
+    schoolId: finalSchoolId,
+    teacherId,
+    phone,
+    createdAt: new Date().toISOString()
+  };
+
+  users.push(newUser);
+  saveSimulatedUsers(users);
+  return newUser;
 };
 
 export const loginUser = async (email: string, password: string): Promise<SchoolUser> => {
   const emailLower = email.toLowerCase().trim();
 
-  // 1. Primary Auth Layer: Call Secure Backend API
-  try {
-    const response = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: emailLower, password })
-    });
-    const result = await response.json();
-    if (response.ok && result.success) {
-      if (result.token) {
-        localStorage.setItem('school_auth_token', result.token);
-      }
-      const users = getSimulatedUsers();
-      if (!users.some(u => u.uid === result.user.uid)) {
-        users.push(result.user);
-        saveSimulatedUsers(users);
-      }
-      return result.user;
-    } else {
-      throw new Error(result.error || 'Authentication failed.');
-    }
-  } catch (err: any) {
-    console.warn("⚠️ Secure Backend Login API call failed. Falling back to multi-tenant client simulator...", err.message);
-    if (err.message && !err.message.includes('fetch') && !err.message.includes('Failed to fetch')) {
-      throw err;
-    }
-  }
-
-  // 2. Resilient Fallback Simulation Layer
+  // Primary Auth Layer: Direct Firebase SDK Auth
   if (auth && db) {
     try {
       const credential = await signInWithEmailAndPassword(auth, emailLower, password);
@@ -869,33 +788,26 @@ export const loginUser = async (email: string, password: string): Promise<School
       }
       throw new Error("User record not found in tenant registry.");
     } catch (err: any) {
-      console.warn("⚠️ Firestore/Auth loginUser failed. Attempting offline fallback verification:", err);
-      
-      if (shouldFallbackToSimulation(err)) {
-        // Fallback to local simulation
-        const users = getSimulatedUsers();
-        const found = users.find(u => u.email === emailLower);
-        if (found) {
-          return found;
-        }
+      console.warn("⚠️ Firebase loginUser failed, trying simulation fallback if appropriate:", err);
+      if (!shouldFallbackToSimulation(err)) {
+        throw err;
       }
-      throw err;
     }
-  } else {
-    // Simulated credentials check
-    const users = getSimulatedUsers();
-    const found = users.find(u => u.email === emailLower);
-    
-    if (!found) {
-      throw new Error("Account with this email does not exist.");
-    }
-    // Simple mock password verification
-    if (password.length < 4) {
-      throw new Error("Password must be at least 4 characters long.");
-    }
-
-    return found;
   }
+
+  // Resilient Fallback Simulation Layer
+  const users = getSimulatedUsers();
+  const found = users.find(u => u.email === emailLower);
+  
+  if (!found) {
+    throw new Error("Account with this email does not exist.");
+  }
+  // Simple mock password verification
+  if (password.length < 4) {
+    throw new Error("Password must be at least 4 characters long.");
+  }
+
+  return found;
 };
 
 export const signInWithGoogleAuth = async (schoolId?: string, preferredRole?: UserRole): Promise<SchoolUser> => {

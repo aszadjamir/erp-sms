@@ -29,6 +29,7 @@ export interface SchoolUser {
   schoolId: string;
   name: string;
   teacherId?: string;
+  phone?: string;
   createdAt: string;
 }
 
