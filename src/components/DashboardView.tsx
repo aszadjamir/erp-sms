@@ -30,6 +30,8 @@ interface DashboardViewProps {
   dateString: string;
   sessions: Session[];
   sessionAttendance: SessionAttendance[];
+  isRealTimeSync?: boolean;
+  onToggleRealTimeSync?: (enabled: boolean) => void;
 }
 
 export default function DashboardView({
@@ -42,7 +44,9 @@ export default function DashboardView({
   dayOfWeek,
   dateString,
   sessions,
-  sessionAttendance
+  sessionAttendance,
+  isRealTimeSync = false,
+  onToggleRealTimeSync
 }: DashboardViewProps) {
   
   // Active sessions
@@ -290,6 +294,26 @@ export default function DashboardView({
         {/* Clock & Filter Column */}
         <div className="flex flex-wrap items-center gap-4">
           
+          {/* Real-time automatic validation sync switch */}
+          {onToggleRealTimeSync && (
+            <button
+              onClick={() => onToggleRealTimeSync(!isRealTimeSync)}
+              className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all shadow-3xs cursor-pointer ${
+                isRealTimeSync
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <div className="relative flex h-2 w-2">
+                {isRealTimeSync && (
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                )}
+                <span className={`relative inline-flex rounded-full h-2 w-2 ${isRealTimeSync ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
+              </div>
+              <span>{isRealTimeSync ? 'Auto-Validate Sync Active' : 'Enable Real-time Sync'}</span>
+            </button>
+          )}
+
           {/* Live Clock Card */}
           <div className="flex items-center gap-3 bg-slate-950 text-white py-2 px-3.5 rounded-xl border border-slate-800 shadow-3xs shrink-0 min-w-[210px] justify-between">
             <div className="space-y-0.5">

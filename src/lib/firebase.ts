@@ -335,14 +335,84 @@ const resetLocalSchoolState = (schoolId: string) => {
 };
 
 // Create a new school (and seed initial mock schema for it)
-export const createSchool = async (name: string, schoolCode: string): Promise<SchoolInfo> => {
+export const createSchool = async (
+  name: string, 
+  schoolCode: string,
+  affiliationId?: string,
+  board?: string,
+  address?: string,
+  city?: string,
+  email?: string,
+  phone?: string,
+  adminUid?: string
+): Promise<SchoolInfo> => {
   const code = schoolCode.toUpperCase().trim();
+
+  // 1. Primary Layer: Call Secure Backend Express API
+  try {
+    const response = await fetch('/api/school/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, schoolCode: code, affiliationId, board, address, city, email, phone, adminUid })
+    });
+    const result = await response.json();
+    if (response.ok && result.success) {
+      const school: SchoolInfo = result.school;
+      
+      // Update local storage simulated schools
+      const schools = getSimulatedSchools();
+      if (!schools.some(s => s.schoolId === school.schoolId)) {
+        schools.push(school);
+        saveSimulatedSchools(schools);
+      }
+
+      // Sync active state in localStorage so downstream multi-tenant listeners wake up
+      const seedState: SimulatedState = {
+        teachers: INITIAL_TEACHERS,
+        sessions: INITIAL_SESSIONS,
+        attendance: [],
+        leaves: INITIAL_LEAVES,
+        proxies: INITIAL_PROXIES,
+        notifications: INITIAL_NOTIFICATIONS,
+        rules: INITIAL_RULES,
+        sectionMappings: { prePrimary: [], primary: [], secondary: [] }
+      };
+      localStorage.setItem(`school_state_${school.schoolId}`, JSON.stringify(seedState));
+
+      // Update local admin user's schoolId too if returned
+      if (result.user) {
+        const users = getSimulatedUsers();
+        const uIdx = users.findIndex(u => u.uid === result.user.uid);
+        if (uIdx !== -1) {
+          users[uIdx] = result.user;
+          saveSimulatedUsers(users);
+        }
+      }
+
+      return school;
+    } else {
+      throw new Error(result.error || 'Failed to register school.');
+    }
+  } catch (err: any) {
+    console.warn("⚠️ Secure Backend School Register API call failed. Falling back to multi-tenant client simulator...", err.message);
+    if (err.message && !err.message.includes('fetch') && !err.message.includes('Failed to fetch')) {
+      throw err;
+    }
+  }
+
+  // 2. Resilient Fallback Simulation Layer
   const schoolId = `SCH_${code}_${Math.floor(Math.random() * 9000 + 1000)}`;
 
   const newSchool: SchoolInfo = {
     schoolId,
     name,
     schoolCode: code,
+    affiliationId,
+    board,
+    address,
+    city,
+    email,
+    phone,
     createdAt: new Date().toISOString()
   };
 
@@ -649,10 +719,41 @@ export const registerUser = async (
   name: string, 
   role: UserRole, 
   schoolId: string,
-  teacherId?: string
+  teacherId?: string,
+  schoolCode?: string,
+  phone?: string
 ): Promise<SchoolUser> => {
   const emailLower = email.toLowerCase().trim();
   
+  // 1. Primary Auth Layer: Call Secure Backend API
+  try {
+    const response = await fetch('/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: emailLower, password, name, role, schoolCode, phone })
+    });
+    const result = await response.json();
+    if (response.ok && result.success) {
+      if (result.token) {
+        localStorage.setItem('school_auth_token', result.token);
+      }
+      const users = getSimulatedUsers();
+      if (!users.some(u => u.uid === result.user.uid)) {
+        users.push(result.user);
+        saveSimulatedUsers(users);
+      }
+      return result.user;
+    } else {
+      throw new Error(result.error || 'Registration failed.');
+    }
+  } catch (err: any) {
+    console.warn("⚠️ Secure Backend Auth API call failed. Falling back to multi-tenant client simulator...", err.message);
+    if (err.message && !err.message.includes('fetch') && !err.message.includes('Failed to fetch')) {
+      throw err;
+    }
+  }
+
+  // 2. Resilient Fallback Simulation Layer
   if (auth && db) {
     try {
       // Create actual user with Firebase Authentication
@@ -727,6 +828,35 @@ export const registerUser = async (
 export const loginUser = async (email: string, password: string): Promise<SchoolUser> => {
   const emailLower = email.toLowerCase().trim();
 
+  // 1. Primary Auth Layer: Call Secure Backend API
+  try {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: emailLower, password })
+    });
+    const result = await response.json();
+    if (response.ok && result.success) {
+      if (result.token) {
+        localStorage.setItem('school_auth_token', result.token);
+      }
+      const users = getSimulatedUsers();
+      if (!users.some(u => u.uid === result.user.uid)) {
+        users.push(result.user);
+        saveSimulatedUsers(users);
+      }
+      return result.user;
+    } else {
+      throw new Error(result.error || 'Authentication failed.');
+    }
+  } catch (err: any) {
+    console.warn("⚠️ Secure Backend Login API call failed. Falling back to multi-tenant client simulator...", err.message);
+    if (err.message && !err.message.includes('fetch') && !err.message.includes('Failed to fetch')) {
+      throw err;
+    }
+  }
+
+  // 2. Resilient Fallback Simulation Layer
   if (auth && db) {
     try {
       const credential = await signInWithEmailAndPassword(auth, emailLower, password);

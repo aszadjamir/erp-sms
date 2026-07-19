@@ -16,6 +16,10 @@ export interface SchoolInfo {
   address?: string;
   phone?: string;
   createdAt: string;
+  affiliationId?: string;
+  board?: string;
+  city?: string;
+  email?: string;
 }
 
 export interface SchoolUser {

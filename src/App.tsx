@@ -736,6 +736,8 @@ export default function App() {
                   dateString={dateString}
                   sessions={sessions}
                   sessionAttendance={sessionAttendance}
+                  isRealTimeSync={isRealTimeSync}
+                  onToggleRealTimeSync={handleToggleRealTimeSync}
                 />
               )}
 
