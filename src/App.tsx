@@ -40,6 +40,7 @@ import SessionManagementView from './components/SessionManagementView';
 import DiagnosticModal from './components/DiagnosticModal';
 import LoginScreen from './components/LoginScreen';
 import StudentParentView from './components/StudentParentView';
+import BillingView from './components/BillingView';
 
 // Firebase & Multi-Tenant backend API
 import { 
@@ -69,7 +70,8 @@ import {
   LogOut,
   Sparkles,
   School as SchoolIcon,
-  User as UserIcon
+  User as UserIcon,
+  CreditCard
 } from 'lucide-react';
 
 export default function App() {
@@ -117,6 +119,14 @@ export default function App() {
       setCurrentTime(new Date());
     }, 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Auto-activate billing tab when redirected from Stripe
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('session') || window.location.pathname.includes('/billing')) {
+      setActiveTab('billing');
+    }
   }, []);
 
   // Sync simulated weekday when dateString changes
@@ -640,6 +650,7 @@ export default function App() {
                   { id: 'proxy', label: 'Proxy Resolver Engine', icon: Zap },
                   { id: 'leaves', label: 'Leaves Pipeline', icon: ShieldAlert },
                   { id: 'reports', label: 'Reports & Exports', icon: FileText },
+                  { id: 'billing', label: 'Billing & Subscriptions', icon: CreditCard },
                 ].map((item) => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.id;
@@ -819,6 +830,10 @@ export default function App() {
                   leaves={leaves}
                   sessions={sessions}
                 />
+              )}
+
+              {activeTab === 'billing' && (
+                <BillingView currentUser={currentUser} />
               )}
             </div>
           )}
