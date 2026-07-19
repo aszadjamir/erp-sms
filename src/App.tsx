@@ -41,6 +41,7 @@ import DiagnosticModal from './components/DiagnosticModal';
 import LoginScreen from './components/LoginScreen';
 import StudentParentView from './components/StudentParentView';
 import BillingView from './components/BillingView';
+import SubscriptionGuard from './components/SubscriptionGuard';
 
 // Firebase & Multi-Tenant backend API
 import { 
@@ -88,9 +89,29 @@ export default function App() {
     return localStorage.getItem('school_subscription_status') || 'free_trial';
   });
 
+  const [hasActivatedTrial, setHasActivatedTrial] = useState<boolean>(() => {
+    return localStorage.getItem('school_has_activated_trial') === 'true';
+  });
+
+  const [trialStartDate, setTrialStartDate] = useState<string | null>(() => {
+    return localStorage.getItem('school_trial_start_date');
+  });
+
+  const [showGuardSimModal, setShowGuardSimModal] = useState(false);
+  const [guardSimOrderId, setGuardSimOrderId] = useState('');
+
   const isPremium = useMemo(() => {
     return subscriptionStatus === 'active_trial' || subscriptionStatus === 'active';
   }, [subscriptionStatus]);
+
+  const guardUser = useMemo(() => {
+    return {
+      isLoggedIn: !!currentUser,
+      hasActivatedTrial: hasActivatedTrial,
+      trialStartDate: trialStartDate,
+      isPremiumPaid: subscriptionStatus === 'active'
+    };
+  }, [currentUser, hasActivatedTrial, trialStartDate, subscriptionStatus]);
 
   // --- SCHOOL DATABASE STATE ---
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -249,9 +270,17 @@ export default function App() {
       })
       .then(res => res.json())
       .then(data => {
-        if (data.success && data.subscription_status) {
-          setSubscriptionStatus(data.subscription_status);
-          localStorage.setItem('school_subscription_status', data.subscription_status);
+        if (data.success) {
+          if (data.subscription_status) {
+            setSubscriptionStatus(data.subscription_status);
+            localStorage.setItem('school_subscription_status', data.subscription_status);
+          }
+          if (data.trial_start) {
+            setTrialStartDate(data.trial_start);
+            localStorage.setItem('school_trial_start_date', data.trial_start);
+            setHasActivatedTrial(true);
+            localStorage.setItem('school_has_activated_trial', 'true');
+          }
         }
       })
       .catch(err => console.warn("Failed to fetch initial billing status in App:", err));
@@ -277,6 +306,128 @@ export default function App() {
   const handleLogout = async () => {
     await logoutUser();
     setCurrentUser(null);
+  };
+
+  // --- SUBSCRIPTION & FREE TRIAL ACTION HANDLERS ---
+  const handleActivateTrial = async () => {
+    if (!currentUser) return;
+    const nowStr = new Date().toISOString();
+    setHasActivatedTrial(true);
+    setTrialStartDate(nowStr);
+    setSubscriptionStatus('active_trial');
+    
+    localStorage.setItem('school_has_activated_trial', 'true');
+    localStorage.setItem('school_trial_start_date', nowStr);
+    localStorage.setItem('school_subscription_status', 'active_trial');
+
+    // Opt-in background update to server if possible
+    fetch('/api/verify-payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: currentUser.uid,
+        schoolId: currentUser.schoolId,
+        razorpay_order_id: 'order_trial_opt_in',
+        razorpay_payment_id: 'pay_trial_opt_in',
+        razorpay_signature: 'trial_signature_hash',
+        trial_start: nowStr
+      })
+    }).catch(err => console.warn("Background trial start sync warning:", err));
+  };
+
+  const handleSelectPayment = async () => {
+    if (!currentUser) return;
+    const localMockOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
+    
+    // Check key config
+    const viteKeyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
+    const hasKeys = !!viteKeyId && !viteKeyId.startsWith('rzp_test_simulated') && viteKeyId.length > 5;
+
+    if (!hasKeys) {
+      setGuardSimOrderId(localMockOrderId);
+      setShowGuardSimModal(true);
+      return;
+    }
+
+    // Dynamic Razorpay Loader
+    const loadScript = () => {
+      return new Promise((resolve) => {
+        if ((window as any).Razorpay) {
+          resolve(true);
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => resolve(false);
+        document.body.appendChild(script);
+      });
+    };
+
+    const loaded = await loadScript();
+    if (!loaded) {
+      // Fallback to simulation if loader block or offline
+      setGuardSimOrderId(localMockOrderId);
+      setShowGuardSimModal(true);
+      return;
+    }
+
+    const options = {
+      key: viteKeyId,
+      amount: 199900,
+      currency: 'INR',
+      name: 'erp-sms Premium Plan',
+      description: 'Premium Plan One-Time Activation - ₹1,999',
+      image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
+      order_id: localMockOrderId,
+      handler: function (response: any) {
+        setSubscriptionStatus('active');
+        localStorage.setItem('school_subscription_status', 'active');
+        
+        fetch('/api/verify-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.uid,
+            schoolId: currentUser.schoolId,
+            razorpay_order_id: response.razorpay_order_id || localMockOrderId,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature || 'simulated_sig_99'
+          })
+        }).catch(err => console.warn(err));
+      },
+      prefill: {
+        name: currentUser.name || '',
+        email: currentUser.email || ''
+      },
+      theme: {
+        color: '#2563EB'
+      }
+    };
+
+    const razorpayObj = new (window as any).Razorpay(options);
+    razorpayObj.open();
+  };
+
+  const handleGuardSimulateSuccess = () => {
+    setShowGuardSimModal(false);
+    setSubscriptionStatus('active');
+    localStorage.setItem('school_subscription_status', 'active');
+
+    if (currentUser) {
+      fetch('/api/verify-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: currentUser.uid,
+          schoolId: currentUser.schoolId,
+          razorpay_order_id: guardSimOrderId,
+          razorpay_payment_id: `pay_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`,
+          razorpay_signature: 'simulated_signature_hash_12345'
+        })
+      }).catch(err => console.warn(err));
+    }
   };
 
   // --- MULTI-TENANT DATABASE STATE MUTATORS ---
@@ -462,51 +613,62 @@ export default function App() {
   // --- STUDENT & PARENT SECURE INTERFACES ---
   if (currentUser.role === 'Student' || currentUser.role === 'Parent') {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
-        <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-40 shadow-xs">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 bg-slate-900 rounded-xl flex items-center justify-center text-white shrink-0">
-              <GraduationCap className="w-5.5 h-5.5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h1 className="text-sm font-extrabold text-slate-900 tracking-tight">{schoolInfo?.name || 'School Portal'}</h1>
-                {isPremium && (
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 uppercase tracking-wide">
-                    <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" /> Premium
-                  </span>
-                )}
+      <SubscriptionGuard
+        user={guardUser}
+        onActivateTrial={handleActivateTrial}
+        onSelectPayment={handleSelectPayment}
+      >
+        <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
+          <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-40 shadow-xs">
+            <div className="flex items-center space-x-3">
+              <div className="w-9 h-9 bg-slate-900 rounded-xl flex items-center justify-center text-white shrink-0">
+                <GraduationCap className="w-5.5 h-5.5" />
               </div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-mono">CODE: {schoolInfo?.schoolCode || 'TENANT'}</p>
+              <div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h1 className="text-sm font-extrabold text-slate-900 tracking-tight">{schoolInfo?.name || 'School Portal'}</h1>
+                  {isPremium && (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 uppercase tracking-wide">
+                      <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" /> Premium
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-mono">CODE: {schoolInfo?.schoolCode || 'TENANT'}</p>
+              </div>
             </div>
-          </div>
-          <div className="flex items-center gap-4">
-            <span className="text-xs font-semibold text-slate-600 hidden sm:inline">Logged in: <strong className="text-slate-900">{currentUser.name}</strong></span>
-            <button 
-              onClick={handleLogout}
-              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Sign Out
-            </button>
-          </div>
-        </header>
+            <div className="flex items-center gap-4">
+              <span className="text-xs font-semibold text-slate-600 hidden sm:inline">Logged in: <strong className="text-slate-900">{currentUser.name}</strong></span>
+              <button 
+                onClick={handleLogout}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Sign Out
+              </button>
+            </div>
+          </header>
 
-        <main className="flex-1 p-6 overflow-y-auto">
-          <StudentParentView
-            currentUser={currentUser}
-            schoolName={schoolInfo?.name || 'Your School'}
-            proxies={proxies}
-            notifications={notifications}
-            teachers={reconciledTeachers}
-            dateString={dateString}
-          />
-        </main>
-      </div>
+          <main className="flex-1 p-6 overflow-y-auto">
+            <StudentParentView
+              currentUser={currentUser}
+              schoolName={schoolInfo?.name || 'Your School'}
+              proxies={proxies}
+              notifications={notifications}
+              teachers={reconciledTeachers}
+              dateString={dateString}
+            />
+          </main>
+        </div>
+      </SubscriptionGuard>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
+    <SubscriptionGuard
+      user={guardUser}
+      onActivateTrial={handleActivateTrial}
+      onSelectPayment={handleSelectPayment}
+    >
+      <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
       
       {/* GLOBAL HEADER BAR */}
       <header className="bg-white border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 sticky top-0 z-40 shadow-xs">
@@ -912,5 +1074,52 @@ export default function App() {
         setProxies={wrappedSetProxies}
       />
     </div>
+
+    {showGuardSimModal && (
+      <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="bg-[#1e293b] border border-slate-700/60 rounded-3xl max-w-md w-full p-6 md:p-8 space-y-6 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="space-y-2 text-center">
+            <div className="w-12 h-12 bg-blue-950 text-blue-400 rounded-2xl flex items-center justify-center mx-auto border border-blue-900/50">
+              <Zap className="w-6 h-6 fill-blue-400" />
+            </div>
+            <h3 className="text-lg font-black text-white tracking-tight">Razorpay Sandbox Simulator</h3>
+            <p className="text-xs text-slate-400 font-medium">
+              You are executing a simulated Razorpay payment. No real currency will be charged.
+            </p>
+          </div>
+
+          <div className="bg-[#0f172a] p-4 rounded-2xl space-y-2 font-mono text-[10px] text-slate-300 border border-slate-800">
+            <div className="flex justify-between">
+              <span className="text-slate-500">ORDER ID:</span>
+              <span className="text-blue-400 font-bold">{guardSimOrderId}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">AMOUNT:</span>
+              <span className="text-emerald-400 font-bold">₹1,999.00 INR</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">GATEWAY:</span>
+              <span className="text-slate-400 font-bold">Razorpay Sandbox</span>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <button
+              onClick={handleGuardSimulateSuccess}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-emerald-950/20"
+            >
+              <ShieldCheck className="w-4 h-4 text-emerald-200" /> Simulate Success Callback
+            </button>
+            <button
+              onClick={() => setShowGuardSimModal(false)}
+              className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer border border-slate-700/50"
+            >
+              Cancel Sim Transaction
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+  </SubscriptionGuard>
   );
 }
