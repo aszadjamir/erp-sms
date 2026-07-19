@@ -16,7 +16,7 @@ if (typeof window !== 'undefined') {
            term.includes('failed to connect');
   };
 
-  // 1. Intercept console.error
+  // 1. Intercept console.error and console.warn
   const originalConsoleError = console.error;
   console.error = function (...args: any[]) {
     const errorStr = args.map(arg => {
@@ -29,6 +29,20 @@ if (typeof window !== 'undefined') {
       return;
     }
     originalConsoleError.apply(console, args);
+  };
+
+  const originalConsoleWarn = console.warn;
+  console.warn = function (...args: any[]) {
+    const warnStr = args.map(arg => {
+      if (!arg) return '';
+      if (arg.message) return arg.message;
+      if (arg.stack) return arg.stack;
+      return String(arg);
+    }).join(' ');
+    if (isExtensionError(warnStr)) {
+      return;
+    }
+    originalConsoleWarn.apply(console, args);
   };
 
   // 2. Intercept window.onerror

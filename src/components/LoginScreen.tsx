@@ -181,8 +181,8 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
               <GraduationCap className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h1 className="font-extrabold text-lg tracking-tight">ProxyManager Enterprise</h1>
-              <p className="text-xs text-slate-300 font-medium">Multi-School Proxy Scheduling & ERP</p>
+              <h1 className="font-extrabold text-lg tracking-tight">School Shuffle</h1>
+              <p className="text-xs text-slate-300 font-medium">ERP Substitute Management System</p>
             </div>
           </div>
         </div>
