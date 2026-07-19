@@ -131,7 +131,7 @@ export default function BillingView({ currentUser }: BillingViewProps) {
 
       // Open Native Razorpay Checkout Modal
       const options = {
-        key: data.razorpay_key_id,
+        key: (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || data.razorpay_key_id,
         subscription_id: data.subscription_id,
         name: 'erp-sms Premium Plan',
         description: 'Premium Plan - ₹1,999 / month (7-Day Trial)',
@@ -270,7 +270,7 @@ export default function BillingView({ currentUser }: BillingViewProps) {
         return;
       }
 
-      const keyId = data.razorpay_key_id || billingInfo?.razorpay_key_id;
+      const keyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || data.razorpay_key_id || billingInfo?.razorpay_key_id;
 
       // Open Native Razorpay Checkout Modal
       const options = {
