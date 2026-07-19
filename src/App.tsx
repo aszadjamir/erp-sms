@@ -71,7 +71,8 @@ import {
   Sparkles,
   School as SchoolIcon,
   User as UserIcon,
-  CreditCard
+  CreditCard,
+  Crown
 } from 'lucide-react';
 
 export default function App() {
@@ -82,6 +83,14 @@ export default function App() {
   });
 
   const [schoolInfo, setSchoolInfo] = useState<SchoolInfo | null>(null);
+
+  const [subscriptionStatus, setSubscriptionStatus] = useState<string>(() => {
+    return localStorage.getItem('school_subscription_status') || 'free_trial';
+  });
+
+  const isPremium = useMemo(() => {
+    return subscriptionStatus === 'active_trial' || subscriptionStatus === 'active';
+  }, [subscriptionStatus]);
 
   // --- SCHOOL DATABASE STATE ---
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -231,6 +240,21 @@ export default function App() {
       getSchoolInfo(currentUser.schoolId).then(info => {
         if (info) setSchoolInfo(info);
       });
+
+      // Fetch Billing/Subscription details
+      fetch('/api/billing/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUser.uid, schoolId: currentUser.schoolId })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && data.subscription_status) {
+          setSubscriptionStatus(data.subscription_status);
+          localStorage.setItem('school_subscription_status', data.subscription_status);
+        }
+      })
+      .catch(err => console.warn("Failed to fetch initial billing status in App:", err));
 
       // Launch Real-Time Multi-Tenant Database Listener
       const unsubscribe = subscribeToSchoolData(currentUser.schoolId, (state) => {
@@ -445,7 +469,14 @@ export default function App() {
               <GraduationCap className="w-5.5 h-5.5" />
             </div>
             <div>
-              <h1 className="text-sm font-extrabold text-slate-900 tracking-tight">{schoolInfo?.name || 'School Portal'}</h1>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h1 className="text-sm font-extrabold text-slate-900 tracking-tight">{schoolInfo?.name || 'School Portal'}</h1>
+                {isPremium && (
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 uppercase tracking-wide">
+                    <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" /> Premium
+                  </span>
+                )}
+              </div>
               <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-mono">CODE: {schoolInfo?.schoolCode || 'TENANT'}</p>
             </div>
           </div>
@@ -489,9 +520,17 @@ export default function App() {
             <h1 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
               ERP Substitute Management System
             </h1>
-            <p className="text-xs font-semibold text-blue-600 flex items-center gap-1">
-              <SchoolIcon className="w-3 h-3 text-blue-500" /> {schoolInfo?.name || 'School Tenant'}
-            </p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="text-xs font-semibold text-blue-600 flex items-center gap-1">
+                <SchoolIcon className="w-3 h-3 text-blue-500" /> {schoolInfo?.name || 'School Tenant'}
+              </p>
+              {isPremium && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 shadow-3xs animate-pulse">
+                  <Crown className="w-3 h-3 text-amber-500 fill-amber-500" />
+                  Premium Member
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -588,22 +627,32 @@ export default function App() {
                     {adminRoleLevel.substring(0, 2).toUpperCase()}
                   </div>
                   <div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-xs font-bold text-slate-800">{currentUser.name}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-slate-800 truncate max-w-[120px]" title={currentUser.name}>{currentUser.name}</span>
+                      {isPremium && (
+                        <Crown className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0 animate-pulse" title="Premium School subscription is active" />
+                      )}
                     </div>
                     {/* Super admin role switcher dropdown */}
-                    <select
-                      id="admin-role-select"
-                      value={adminRoleLevel}
-                      onChange={(e) => setAdminRoleLevel(e.target.value as Role)}
-                      className="text-[10px] font-bold text-blue-700 bg-blue-50 border-0 rounded p-0.5 focus:ring-0 cursor-pointer"
-                    >
-                      <option value="Super Admin">Super Admin</option>
-                      <option value="Principal">Principal</option>
-                      <option value="Vice Principal">Vice Principal</option>
-                      <option value="Coordinator">Coordinator</option>
-                      <option value="HR">HR</option>
-                    </select>
+                    <div className="flex flex-col gap-1 mt-0.5">
+                      <select
+                        id="admin-role-select"
+                        value={adminRoleLevel}
+                        onChange={(e) => setAdminRoleLevel(e.target.value as Role)}
+                        className="text-[10px] font-bold text-blue-700 bg-blue-50 border-0 rounded p-0.5 focus:ring-0 cursor-pointer self-start"
+                      >
+                        <option value="Super Admin">Super Admin</option>
+                        <option value="Principal">Principal</option>
+                        <option value="Vice Principal">Vice Principal</option>
+                        <option value="Coordinator">Coordinator</option>
+                        <option value="HR">HR</option>
+                      </select>
+                      {isPremium && (
+                        <span className="inline-flex items-center gap-1 text-[9px] font-extrabold text-amber-800 bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded uppercase tracking-wider self-start shadow-3xs">
+                          Premium License
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -833,7 +882,13 @@ export default function App() {
               )}
 
               {activeTab === 'billing' && (
-                <BillingView currentUser={currentUser} />
+                <BillingView 
+                  currentUser={currentUser} 
+                  onSubscriptionActive={(status) => {
+                    setSubscriptionStatus(status);
+                    localStorage.setItem('school_subscription_status', status);
+                  }} 
+                />
               )}
             </div>
           )}

@@ -17,6 +17,7 @@ import { SchoolUser } from '../types';
 
 interface BillingViewProps {
   currentUser: SchoolUser;
+  onSubscriptionActive?: (status: string) => void;
 }
 
 interface BillingStatusResponse {
@@ -45,7 +46,7 @@ const loadRazorpayScript = (): Promise<boolean> => {
   });
 };
 
-export default function BillingView({ currentUser }: BillingViewProps) {
+export default function BillingView({ currentUser, onSubscriptionActive }: BillingViewProps) {
   const [activeTab, setActiveTab] = useState<'status' | 'plans'>('status');
   const [loading, setLoading] = useState(false);
   const [statusLoading, setStatusLoading] = useState(true);
@@ -73,6 +74,9 @@ export default function BillingView({ currentUser }: BillingViewProps) {
       const data = await response.json();
       if (data.success) {
         setBillingInfo(data);
+        if (onSubscriptionActive && data.subscription_status) {
+          onSubscriptionActive(data.subscription_status);
+        }
         if (data.simulated) {
           setErrorMsg('Billing is running in high-fidelity sandbox simulation mode. Fill out RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET in .env to use live integrations.');
         }
