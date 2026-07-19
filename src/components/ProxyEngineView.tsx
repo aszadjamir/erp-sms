@@ -19,6 +19,18 @@ import {
   Filter
 } from 'lucide-react';
 
+export interface LiveDispatchLog {
+  id: string;
+  timestamp: string;
+  teacherId: string;
+  teacherName: string;
+  phoneNumber: string;
+  message: string;
+  preferredChannel: 'sms' | 'whatsapp' | 'both';
+  status: 'pending' | 'delivered' | 'failed' | 'simulated';
+  details?: { channel: string; status: string; sid?: string; error?: string }[];
+}
+
 interface ProxyEngineViewProps {
   teachers: Teacher[];
   proxies: ProxyAssignment[];
@@ -48,9 +60,26 @@ export default function ProxyEngineView({
   const [allocationPreview, setAllocationPreview] = useState<ProxyAssignment[]>([]);
   const [unassignedPreview, setUnassignedPreview] = useState<UnassignedPeriod[]>([]);
   const [hasRun, setHasRun] = useState(false);
-  const [activeTab, setActiveTab] = useState<'run' | 'rules'>('run');
+  const [activeTab, setActiveTab] = useState<'run' | 'rules' | 'monitor'>('run');
   const [absentSearchQuery, setAbsentSearchQuery] = useState('');
   const [proxySessionFilter, setProxySessionFilter] = useState<string>('All');
+
+  // Live Twilio message dispatches logs state
+  const [dispatchLogs, setDispatchLogs] = useState<LiveDispatchLog[]>(() => {
+    const cached = localStorage.getItem('school_twilio_dispatch_logs');
+    return cached ? JSON.parse(cached) : [];
+  });
+
+  // Toggles the channel choice
+  const [preferredChannel, setPreferredChannel] = useState<'sms' | 'whatsapp' | 'both'>('both');
+  const [isDispatching, setIsDispatching] = useState(false);
+
+  // Sync logs to localStorage
+  const saveDispatchLogs = (logs: LiveDispatchLog[]) => {
+    setDispatchLogs(logs);
+    localStorage.setItem('school_twilio_dispatch_logs', JSON.stringify(logs));
+  };
+
 
   const filteredAbsentTeachers = teachers.filter(t => {
     // Search query match
@@ -131,24 +160,109 @@ export default function ProxyEngineView({
   };
 
   // Commit recommendations and save
-  const handleCommitAssignments = () => {
+  const handleCommitAssignments = async () => {
     if (allocationPreview.length === 0 && unassignedPreview.length === 0) return;
 
+    setIsDispatching(true);
     onAddProxies(allocationPreview);
 
-    // Send notifications to substitute teachers
+    const nowStr = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ' ' + new Date().toLocaleDateString('en-US');
+    const newLogs: LiveDispatchLog[] = [];
+
+    // Pre-create pending logs for each allocation to display in the monitor right away
     allocationPreview.forEach(p => {
+      const targetTeacher = teachers.find(t => t.id === p.proxyTeacherId);
+      const phone = targetTeacher?.mobile || '+1234567890';
+      const message = `Substitute Alert: You are assigned to Class ${p.className} (Period ${p.period}) for ${p.subject} on ${dateString}. Report by ${p.time.split(' - ')[0]}.`;
+      
+      const logId = `DISPATCH_${Math.floor(100000 + Math.random() * 900000)}`;
+      newLogs.push({
+        id: logId,
+        timestamp: nowStr,
+        teacherId: p.proxyTeacherId,
+        teacherName: p.proxyTeacherName,
+        phoneNumber: phone,
+        message,
+        preferredChannel: preferredChannel,
+        status: 'pending'
+      });
+    });
+
+    // Update dispatch logs state with the pending items
+    const updatedLogsList = [...newLogs, ...dispatchLogs];
+    saveDispatchLogs(updatedLogsList);
+
+    // Switch to monitor view immediately so the admin can watch progress!
+    setActiveTab('monitor');
+
+    // Trigger dispatches asynchronously (with error boundaries around each promise to avoid crashing anything)
+    const dispatchPromises = allocationPreview.map(async (p, idx) => {
+      const targetLog = newLogs[idx];
+      const targetTeacher = teachers.find(t => t.id === p.proxyTeacherId);
+      const phone = targetTeacher?.mobile || '+1234567890';
+      const message = targetLog.message;
+
+      // Channels list for App Notifications
       const channels = ['App', 'SMS', 'Email'];
-      if (Math.random() > 0.4) channels.push('WhatsApp');
-      
-      const message = `You have been assigned Class ${p.className}, Period ${p.period} for ${p.subject} today. Please report by ${p.time.split(' - ')[0]}.`;
-      
-      // We will trigger a simulated notification
+      if (preferredChannel === 'whatsapp' || preferredChannel === 'both') {
+        channels.push('WhatsApp');
+      }
+
+      // 1. Send the standard App Notification
       onSendAdminNotification(
         'New Proxy Assignment',
         message,
         channels as any
       );
+
+      // 2. Dispatch live Twilio message via API
+      try {
+        const response = await fetch('/api/notifications/send-dispatch', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            teacherId: p.proxyTeacherId,
+            teacherName: p.proxyTeacherName,
+            phoneNumber: phone,
+            message: message,
+            preferredChannel: preferredChannel
+          })
+        });
+
+        const data = await response.json();
+        
+        // Update individual log item status
+        if (response.ok && data.success) {
+          targetLog.status = data.simulated ? 'simulated' : 'delivered';
+          targetLog.details = data.details;
+        } else {
+          targetLog.status = 'failed';
+          targetLog.details = [{ channel: preferredChannel, status: 'failed', error: data.error || data.message || 'Dispatch gateway failed' }];
+        }
+      } catch (err: any) {
+        console.error('Failed to contact notification dispatch endpoint:', err);
+        targetLog.status = 'failed';
+        targetLog.details = [{ channel: preferredChannel, status: 'failed', error: err.message || String(err) }];
+      }
+
+      // Dynamic localized update of logs list state
+      setDispatchLogs(prev => prev.map(log => log.id === targetLog.id ? { ...targetLog } : log));
+    });
+
+    // Fire dispatches and store logs to localstorage once complete
+    Promise.all(dispatchPromises).then(() => {
+      setIsDispatching(false);
+      // Sync complete logs list
+      const cached = localStorage.getItem('school_twilio_dispatch_logs');
+      const currentCached = cached ? JSON.parse(cached) : [];
+      // Overwrite matching elements with resolved states
+      const finalSyncList = currentCached.map((log: LiveDispatchLog) => {
+        const matched = newLogs.find(n => n.id === log.id);
+        return matched ? matched : log;
+      });
+      localStorage.setItem('school_twilio_dispatch_logs', JSON.stringify(finalSyncList));
     });
 
     // Notify admin summary
@@ -159,8 +273,6 @@ export default function ProxyEngineView({
       ['App', 'Email']
     );
 
-    // Clear and reset status
-    alert(`Successfully activated ${allocationPreview.length} substitute assignments and dispatched notifications.`);
     handleClearSelected();
   };
 
@@ -243,7 +355,7 @@ export default function ProxyEngineView({
           <button
             id="tab-engine-run"
             onClick={() => setActiveTab('run')}
-            className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
               activeTab === 'run'
                 ? 'bg-white text-blue-600 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -254,7 +366,7 @@ export default function ProxyEngineView({
           <button
             id="tab-engine-rules"
             onClick={() => setActiveTab('rules')}
-            className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'rules'
                 ? 'bg-white text-blue-600 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -263,10 +375,25 @@ export default function ProxyEngineView({
             <Settings className="w-3.5 h-3.5" />
             Scheduling Rules
           </button>
+          <button
+            id="tab-engine-monitor"
+            onClick={() => setActiveTab('monitor')}
+            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'monitor'
+                ? 'bg-white text-blue-600 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5 text-blue-500" />
+            Twilio Dispatch Monitor
+            {dispatchLogs.filter(l => l.status === 'pending').length > 0 && (
+              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
+            )}
+          </button>
         </div>
       </div>
 
-      {activeTab === 'rules' ? (
+      {activeTab === 'rules' && (
         /* Intelligent Rules Editor */
         <div id="rules-config-panel" className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm max-w-3xl space-y-6">
           <div className="border-b border-slate-150 pb-4">
@@ -387,7 +514,9 @@ export default function ProxyEngineView({
             )}
           </div>
         </div>
-      ) : (
+      )}
+
+      {activeTab === 'run' && (
         /* Main Proxy scheduler Tab */
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           
@@ -635,28 +764,245 @@ export default function ProxyEngineView({
                 </div>
 
                 {/* Action trigger footer */}
-                <div className="shrink-0 pt-4 border-t border-slate-200 flex justify-between items-center">
-                  <button
-                    id="cancel-proposal-btn"
-                    onClick={handleClearSelected}
-                    className="text-xs text-slate-500 font-semibold hover:underline cursor-pointer"
-                  >
-                    Discard Recommendation
-                  </button>
+                <div className="shrink-0 pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-xl border border-slate-200 self-start sm:self-auto">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase px-1.5">Channel:</span>
+                    <select
+                      id="channel-toggle-select"
+                      value={preferredChannel}
+                      onChange={(e: any) => setPreferredChannel(e.target.value)}
+                      className="text-xs bg-white border border-slate-200 rounded-lg py-1 px-2.5 focus:outline-none focus:ring-1 focus:ring-blue-500 font-bold text-slate-700 cursor-pointer"
+                    >
+                      <option value="both">Both SMS & WhatsApp</option>
+                      <option value="sms">SMS Only</option>
+                      <option value="whatsapp">WhatsApp Only</option>
+                    </select>
+                  </div>
 
-                  <button
-                    id="save-notify-btn"
-                    onClick={handleCommitAssignments}
-                    className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer"
-                  >
-                    <UserCheck className="w-4 h-4" />
-                    Save & Dispatch Notifications
-                  </button>
+                  <div className="flex items-center gap-4 justify-between sm:justify-end w-full sm:w-auto">
+                    <button
+                      id="cancel-proposal-btn"
+                      onClick={handleClearSelected}
+                      className="text-xs text-slate-500 font-semibold hover:underline cursor-pointer"
+                    >
+                      Discard Proposal
+                    </button>
+
+                    <button
+                      id="save-notify-btn"
+                      onClick={handleCommitAssignments}
+                      disabled={isDispatching}
+                      className={`px-6 py-2.5 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer transition-all ${
+                        isDispatching ? 'bg-slate-400 cursor-not-allowed animate-pulse' : 'bg-blue-600 hover:bg-blue-700'
+                      }`}
+                    >
+                      {isDispatching ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                          Dispatching...
+                        </>
+                      ) : (
+                        <>
+                          <UserCheck className="w-4 h-4" />
+                          Save & Dispatch Alerts
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
           </div>
 
+        </div>
+      )}
+
+      {activeTab === 'monitor' && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-4">
+            <div>
+              <h3 className="font-extrabold text-slate-900 text-lg flex items-center gap-2">
+                <Bell className="w-5.5 h-5.5 text-blue-600" />
+                Live Twilio Notification & Dispatch Monitor
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Track delivery status ('pending', 'delivered', 'failed', 'simulated') of SMS and WhatsApp teacher notifications.
+              </p>
+            </div>
+            {dispatchLogs.length > 0 && (
+              <button
+                id="clear-dispatch-history-btn"
+                onClick={() => {
+                  if (confirm('Clear all dispatch log history from local storage?')) {
+                    saveDispatchLogs([]);
+                  }
+                }}
+                className="text-xs font-bold text-red-600 hover:text-red-700 hover:underline cursor-pointer py-1 px-3 bg-red-50 hover:bg-red-100/60 rounded-lg transition-colors border border-red-100"
+              >
+                Clear History Log
+              </button>
+            )}
+          </div>
+
+          {/* Delivery Statistics Cards */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/60 text-center">
+              <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Total Dispatched</span>
+              <span className="text-2xl font-extrabold text-slate-800 mt-1 block">{dispatchLogs.length}</span>
+            </div>
+            <div className="p-4 bg-amber-50/40 rounded-xl border border-amber-200/60 text-center">
+              <span className="text-[10px] text-amber-600 font-bold uppercase tracking-wider block">Pending Queue</span>
+              <span className="text-2xl font-extrabold text-amber-700 mt-1 block">
+                {dispatchLogs.filter(l => l.status === 'pending').length}
+              </span>
+            </div>
+            <div className="p-4 bg-emerald-50/40 rounded-xl border border-emerald-200/60 text-center">
+              <span className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider block">Successfully Sent</span>
+              <span className="text-2xl font-extrabold text-emerald-700 mt-1 block">
+                {dispatchLogs.filter(l => l.status === 'delivered' || l.status === 'simulated').length}
+              </span>
+            </div>
+            <div className="p-4 bg-red-50/40 rounded-xl border border-red-200/60 text-center">
+              <span className="text-[10px] text-red-600 font-bold uppercase tracking-wider block">Failed Outbox</span>
+              <span className="text-2xl font-extrabold text-red-700 mt-1 block">
+                {dispatchLogs.filter(l => l.status === 'failed').length}
+              </span>
+            </div>
+          </div>
+
+          {/* Table List of Logs */}
+          <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/30">
+            {dispatchLogs.length === 0 ? (
+              <div className="py-12 text-center text-slate-400 text-xs italic">
+                No outbound message dispatches recorded today. Assign substitutes and dispatch notifications to see them live here!
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                      <th className="p-3">ID / Time</th>
+                      <th className="p-3">Substitute Teacher</th>
+                      <th className="p-3">Phone Number</th>
+                      <th className="p-3">Message Body</th>
+                      <th className="p-3">Preferred Channel</th>
+                      <th className="p-3">Delivery Status</th>
+                      <th className="p-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-150 bg-white">
+                    {dispatchLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-50/50">
+                        <td className="p-3 font-mono text-[10px] text-slate-500 whitespace-nowrap">
+                          <span className="font-bold text-slate-700 block">{log.id}</span>
+                          {log.timestamp}
+                        </td>
+                        <td className="p-3 font-semibold text-slate-800">
+                          {log.teacherName}
+                          <span className="text-[10px] text-slate-400 font-medium block">ID: {log.teacherId}</span>
+                        </td>
+                        <td className="p-3 font-mono text-[11px] text-slate-600">{log.phoneNumber}</td>
+                        <td className="p-3 text-slate-500 max-w-[220px] truncate" title={log.message}>
+                          {log.message}
+                        </td>
+                        <td className="p-3">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-100 text-slate-700 border border-slate-200">
+                            {log.preferredChannel}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <div className="flex items-center space-x-1.5">
+                            {log.status === 'pending' && (
+                              <span className="flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-100 animate-pulse">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                                PENDING
+                              </span>
+                            )}
+                            {log.status === 'delivered' && (
+                              <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
+                                <Check className="w-3 h-3" />
+                                DELIVERED
+                              </span>
+                            )}
+                            {log.status === 'simulated' && (
+                              <span className="flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100" title="Simulated due to unconfigured keys">
+                                <Check className="w-3 h-3" />
+                                SIMULATED
+                              </span>
+                            )}
+                            {log.status === 'failed' && (
+                              <span className="flex items-center gap-1 text-[10px] font-bold text-red-700 bg-red-50 px-2 py-0.5 rounded-full border border-red-100" title={log.details?.[0]?.error || 'Gateway connection failed'}>
+                                <AlertTriangle className="w-3 h-3" />
+                                FAILED
+                              </span>
+                            )}
+                          </div>
+                          {log.status === 'failed' && log.details?.[0]?.error && (
+                            <span className="text-[9px] text-red-500 block mt-1 font-medium truncate max-w-[150px]" title={log.details[0].error}>
+                              Error: {log.details[0].error}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-right">
+                          <button
+                            id={`resend-alert-btn-${log.id}`}
+                            onClick={async () => {
+                              // Mark status as pending
+                              setDispatchLogs(prev => prev.map(l => l.id === log.id ? { ...l, status: 'pending' } : l));
+                              
+                              try {
+                                const response = await fetch('/api/notifications/send-dispatch', {
+                                  method: 'POST',
+                                  headers: {
+                                    'Content-Type': 'application/json'
+                                  },
+                                  body: JSON.stringify({
+                                    teacherId: log.teacherId,
+                                    teacherName: log.teacherName,
+                                    phoneNumber: log.phoneNumber,
+                                    message: log.message,
+                                    preferredChannel: log.preferredChannel
+                                  })
+                                });
+
+                                const data = await response.json();
+                                setDispatchLogs(prev => prev.map(l => {
+                                  if (l.id === log.id) {
+                                    return {
+                                      ...l,
+                                      status: data.success ? (data.simulated ? 'simulated' : 'delivered') : 'failed',
+                                      details: data.details || [{ channel: log.preferredChannel, status: 'failed', error: data.error || 'Failed' }]
+                                    };
+                                  }
+                                  return l;
+                                }));
+                              } catch (err: any) {
+                                setDispatchLogs(prev => prev.map(l => {
+                                  if (l.id === log.id) {
+                                    return {
+                                      ...l,
+                                      status: 'failed',
+                                      details: [{ channel: log.preferredChannel, status: 'failed', error: err.message || 'Network error' }]
+                                    };
+                                  }
+                                  return l;
+                                }));
+                              }
+                            }}
+                            className="text-xs bg-white text-blue-600 hover:text-blue-700 border border-slate-200 hover:border-blue-200 py-1 px-2 rounded-lg font-bold cursor-pointer inline-flex items-center gap-1 shadow-3xs"
+                            title="Trigger immediate manual retry"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            Retry
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
