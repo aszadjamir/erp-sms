@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Teacher, ProxyAssignment, AppNotification, Section, Session, SessionAttendance } from '../types';
 import { 
   Users, 
@@ -12,7 +12,11 @@ import {
   Zap,
   ArrowRight,
   School,
-  Activity
+  Activity,
+  ShieldCheck,
+  AlertCircle,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -44,6 +48,87 @@ export default function DashboardView({
   // Active sessions
   const activeSessions = sessions.filter(s => s.status === 'Active');
   const [focusedSessionId, setFocusedSessionId] = useState<string>(activeSessions[0]?.id || 'SES001');
+
+  // Local state for live ticking hour, minute, second
+  const [liveTime, setLiveTime] = useState(new Date());
+  const [isValidationExpanded, setIsValidationExpanded] = useState(false);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setLiveTime(new Date());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // --- AUTOMATIC REAL-TIME VALIDATION SERVICE ---
+  const conflictsList: string[] = [];
+  const teacherDailyProxiesCount: Record<string, number> = {};
+
+  proxies.filter(p => p.date === dateString && p.status !== 'Rejected').forEach(p => {
+    // track daily proxies count
+    teacherDailyProxiesCount[p.proxyTeacherId] = (teacherDailyProxiesCount[p.proxyTeacherId] || 0) + 1;
+
+    // Check if proxy teacher has their own class in this period
+    const proxyTeacherObj = teachers.find(t => t.id === p.proxyTeacherId);
+    if (proxyTeacherObj) {
+      const hasOwnClass = proxyTeacherObj.timetable.some(entry => entry.day === dayOfWeek && entry.period === p.period);
+      if (hasOwnClass) {
+        conflictsList.push(
+          `${proxyTeacherObj.name} is scheduled to teach their own class at Period ${p.period} (Substitute conflict).`
+        );
+      }
+    }
+
+    // Check if proxy teacher is scheduled to cover any other proxy in the same period
+    const isDoubleBooked = proxies.some(
+      other => other.id !== p.id &&
+               other.date === dateString &&
+               other.status !== 'Rejected' &&
+               other.proxyTeacherId === p.proxyTeacherId &&
+               other.period === p.period
+    );
+    if (isDoubleBooked) {
+      const conflictMsg = `${proxyTeacherObj?.name || p.proxyTeacherId} is scheduled to cover multiple classes at Period ${p.period} (Double-booked).`;
+      if (!conflictsList.includes(conflictMsg)) {
+        conflictsList.push(conflictMsg);
+      }
+    }
+  });
+
+  // Check 2: Max proxy limit violation
+  const maxLimitViolations: string[] = [];
+  const limitRuleVal = 2; // Default rule limit
+  Object.entries(teacherDailyProxiesCount).forEach(([tId, count]) => {
+    if (count > limitRuleVal) {
+      const tObj = teachers.find(t => t.id === tId);
+      maxLimitViolations.push(
+        `${tObj?.name || tId} has been allocated ${count} proxy assignments today, exceeding the policy limit of ${limitRuleVal}.`
+      );
+    }
+  });
+
+  // Check 3: Stranded class periods with no substitute
+  const strandedPeriods: string[] = [];
+  teachers
+    .filter(t => t.status === 'Absent' || t.status === 'On Leave' || t.status === 'Emergency Leave')
+    .forEach(t => {
+      const todayClasses = t.timetable.filter(entry => entry.day === dayOfWeek && entry.period !== 5); // ignore lunch
+      todayClasses.forEach(c => {
+        const hasCover = proxies.some(
+          p => p.date === dateString &&
+               p.absentTeacherId === t.id &&
+               p.period === c.period &&
+               p.status !== 'Rejected'
+        );
+        if (!hasCover) {
+          strandedPeriods.push(
+            `Period ${c.period} for Class ${c.className} (${c.subject}) by absent teacher ${t.name} is currently stranded without cover.`
+          );
+        }
+      });
+    });
+
+  const totalValidationIssues = conflictsList.length + maxLimitViolations.length + strandedPeriods.length;
 
   // Filter teachers & proxies based on selectedSection
   const filteredTeachers = selectedSection === 'All' 
@@ -188,32 +273,194 @@ export default function DashboardView({
 
   return (
     <div className="space-y-6">
-      {/* Header and Section Selector */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h2 id="dashboard-title" className="text-2xl font-semibold text-slate-900 tracking-tight">Administrative Control Dashboard</h2>
-          <p className="text-slate-500 text-sm mt-1">
-            Overview of {dayOfWeek}, {new Date(dateString).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+      {/* Header with Digital Clock & Section Selector */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wider">
+              Substitute ERP Hub
+            </span>
+          </div>
+          <h2 id="dashboard-title" className="text-2xl font-extrabold text-slate-900 tracking-tight">Administrative Control Dashboard</h2>
+          <p className="text-slate-500 text-sm">
+            Operational Overview for <strong className="text-slate-700 font-semibold">{dayOfWeek}</strong>, {new Date(dateString).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
           </p>
         </div>
 
-        {/* School Segregation Filter */}
-        <div className="flex bg-slate-100 p-1 rounded-xl self-start md:self-auto shadow-xs border border-slate-200">
-          {(['All', 'Pre-Primary', 'Primary', 'Secondary'] as const).map((sec) => (
-            <button
-              key={sec}
-              id={`section-btn-${sec.toLowerCase().replace(/\s+/g, '-')}`}
-              onClick={() => setSelectedSection(sec)}
-              className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                selectedSection === sec
-                  ? 'bg-white text-blue-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {sec}
-            </button>
-          ))}
+        {/* Clock & Filter Column */}
+        <div className="flex flex-wrap items-center gap-4">
+          
+          {/* Live Clock Card */}
+          <div className="flex items-center gap-3 bg-slate-950 text-white py-2 px-3.5 rounded-xl border border-slate-800 shadow-3xs shrink-0 min-w-[210px] justify-between">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span className="text-[8px] text-emerald-400 font-bold uppercase tracking-widest font-mono">LIVE DATE-SYNC</span>
+              </div>
+              <p className="text-[10px] font-bold text-slate-300 font-mono tracking-wide">
+                {liveTime.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+              </p>
+            </div>
+            <div className="text-right">
+              <span className="text-lg font-extrabold tracking-tight font-mono text-white block">
+                {liveTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
+              </span>
+            </div>
+          </div>
+
+          {/* School Segregation Filter */}
+          <div className="flex bg-slate-100 p-1 rounded-xl shadow-3xs border border-slate-200">
+            {(['All', 'Pre-Primary', 'Primary', 'Secondary'] as const).map((sec) => (
+              <button
+                key={sec}
+                id={`section-btn-${sec.toLowerCase().replace(/\s+/g, '-')}`}
+                onClick={() => setSelectedSection(sec)}
+                className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                  selectedSection === sec
+                    ? 'bg-white text-blue-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {sec}
+              </button>
+            ))}
+          </div>
         </div>
+      </div>
+
+      {/* Real-Time Automatic Validation Center Panel */}
+      <div className={`p-4 rounded-2xl border transition-all duration-300 ${
+        totalValidationIssues === 0 
+          ? 'bg-emerald-50/40 border-emerald-200/60 text-emerald-900' 
+          : 'bg-amber-50/40 border-amber-200/60 text-amber-900'
+      }`}>
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center space-x-3">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              totalValidationIssues === 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+            }`}>
+              {totalValidationIssues === 0 ? (
+                <ShieldCheck className="w-5.5 h-5.5" />
+              ) : (
+                <AlertCircle className="w-5.5 h-5.5 animate-bounce" />
+              )}
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-bold text-sm tracking-tight">
+                  {totalValidationIssues === 0 
+                    ? 'Real-Time System Audit: 100% Validated' 
+                    : `Real-Time System Audit: ${totalValidationIssues} Warnings Identified`
+                  }
+                </span>
+                <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                  totalValidationIssues === 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                }`}>
+                  {totalValidationIssues === 0 ? 'Healthy' : 'Action Required'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Automatically checking and validating school timetables, substitute double-bookings, daily allocation caps, and teacher attendance.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            id="toggle-validation-details-btn"
+            onClick={() => setIsValidationExpanded(!isValidationExpanded)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
+              totalValidationIssues === 0 
+                ? 'bg-white hover:bg-emerald-100 text-emerald-800 border-emerald-200' 
+                : 'bg-white hover:bg-amber-100 text-amber-800 border-amber-200'
+            }`}
+          >
+            {isValidationExpanded ? 'Hide Details' : 'View Audit Details'}
+            {isValidationExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+
+        {/* Collapsible Audit Reports */}
+        {isValidationExpanded && (
+          <div className="mt-4 pt-4 border-t border-slate-200/60 space-y-3 animate-in slide-in-from-top duration-200">
+            {totalValidationIssues === 0 ? (
+              <div className="p-4 bg-white/65 rounded-xl border border-emerald-100/50 flex items-center gap-3">
+                <span className="text-emerald-500 text-lg">✓</span>
+                <div className="text-xs">
+                  <p className="font-bold text-emerald-950">All constraints and policies passed successfully!</p>
+                  <p className="text-slate-500 mt-0.5">There are no stranded classroom periods or double-booking substitute schedule conflicts for today.</p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                
+                {/* Column 1: Stranded Classes */}
+                <div className="p-3.5 bg-white/70 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1">
+                      <span className={`w-1.5 h-1.5 rounded-full ${strandedPeriods.length > 0 ? 'bg-red-500 animate-pulse' : 'bg-emerald-500'}`}></span>
+                      Stranded Classes ({strandedPeriods.length})
+                    </span>
+                  </div>
+                  {strandedPeriods.length === 0 ? (
+                    <p className="text-[10px] text-slate-400 font-medium italic">No stranded classes. All absent periods covered.</p>
+                  ) : (
+                    <ul className="space-y-1.5 max-h-[120px] overflow-y-auto pr-1">
+                      {strandedPeriods.map((msg, idx) => (
+                        <li key={idx} className="text-[10px] text-red-700 bg-red-50/60 p-1.5 rounded border border-red-100/55 font-medium leading-relaxed">
+                          {msg}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Column 2: Clashes & Double-Bookings */}
+                <div className="p-3.5 bg-white/70 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1">
+                      <span className={`w-1.5 h-1.5 rounded-full ${conflictsList.length > 0 ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`}></span>
+                      Double-Booking Clashes ({conflictsList.length})
+                    </span>
+                  </div>
+                  {conflictsList.length === 0 ? (
+                    <p className="text-[10px] text-slate-400 font-medium italic">No substitute conflicts detected.</p>
+                  ) : (
+                    <ul className="space-y-1.5 max-h-[120px] overflow-y-auto pr-1">
+                      {conflictsList.map((msg, idx) => (
+                        <li key={idx} className="text-[10px] text-amber-700 bg-amber-50/60 p-1.5 rounded border border-amber-100/55 font-medium leading-relaxed">
+                          {msg}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Column 3: Policy Limits */}
+                <div className="p-3.5 bg-white/70 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1">
+                      <span className={`w-1.5 h-1.5 rounded-full ${maxLimitViolations.length > 0 ? 'bg-indigo-500' : 'bg-emerald-500'}`}></span>
+                      Daily Allocation Policy ({maxLimitViolations.length})
+                    </span>
+                  </div>
+                  {maxLimitViolations.length === 0 ? (
+                    <p className="text-[10px] text-slate-400 font-medium italic">All proxy limits comply with school policies.</p>
+                  ) : (
+                    <ul className="space-y-1.5 max-h-[120px] overflow-y-auto pr-1">
+                      {maxLimitViolations.map((msg, idx) => (
+                        <li key={idx} className="text-[10px] text-indigo-700 bg-indigo-50/60 p-1.5 rounded border border-indigo-100/55 font-medium leading-relaxed">
+                          {msg}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Dynamic Session Statistics Dashboard */}

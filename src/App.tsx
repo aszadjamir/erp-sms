@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Teacher, 
   ProxyAssignment, 
@@ -105,6 +105,102 @@ export default function App() {
   const [dateString, setDateString] = useState('2026-07-17'); 
   const [dayOfWeek, setDayOfWeek] = useState<'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'>('Friday');
 
+  // Real-time operations and digital clock state
+  const [currentTime, setCurrentTime] = useState<Date>(new Date());
+  const [isRealTimeSync, setIsRealTimeSync] = useState(() => {
+    return localStorage.getItem('school_real_time_sync') === 'true';
+  });
+
+  // Track ticking seconds for the digital clock
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Sync simulated weekday when dateString changes
+  const handleDateChange = (newDateVal: string) => {
+    setDateString(newDateVal);
+    const dateObj = new Date(newDateVal);
+    const dayIndex = dateObj.getDay();
+    const daysArr: ('Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday')[] = [
+      'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
+    ];
+    
+    let activeDay = daysArr[dayIndex];
+    if (activeDay === 'Sunday') activeDay = 'Monday';
+    setDayOfWeek(activeDay as any);
+  };
+
+  // Handle toggle for real-time automatic validation and synchronization
+  const handleToggleRealTimeSync = (enabled: boolean) => {
+    setIsRealTimeSync(enabled);
+    localStorage.setItem('school_real_time_sync', enabled ? 'true' : 'false');
+    if (enabled) {
+      const today = new Date();
+      const y = today.getFullYear();
+      const m = String(today.getMonth() + 1).padStart(2, '0');
+      const d = String(today.getDate()).padStart(2, '0');
+      handleDateChange(`${y}-${m}-${d}`);
+    }
+  };
+
+  // Reconcile and automatic validate teacher status dynamically based on current selected dateString, leaves, and attendance records
+  const reconciledTeachers = useMemo(() => {
+    return teachers.map(t => {
+      // 1. Check if there is an approved leave for this date
+      const hasApprovedLeave = leaves.some(l => 
+        l.teacherId === t.id && 
+        l.status === 'Approved' && 
+        l.date === dateString
+      );
+      if (hasApprovedLeave) {
+        return { ...t, status: 'On Leave' as const };
+      }
+
+      // 2. Check if there are explicit session-wise attendance records for this date
+      const relevantAtt = sessionAttendance.filter(a => 
+        a.teacherId === t.id && 
+        a.date === dateString
+      );
+
+      if (relevantAtt.length > 0) {
+        if (relevantAtt.some(a => a.status === 'On Leave')) {
+          return { ...t, status: 'On Leave' as const };
+        }
+        if (relevantAtt.some(a => a.status === 'Absent')) {
+          return { ...t, status: 'Absent' as const };
+        }
+        if (relevantAtt.some(a => a.status === 'Half Day')) {
+          return { ...t, status: 'Half Day' as const };
+        }
+        return { ...t, status: 'Present' as const };
+      }
+
+      // 3. Fallback/Default simulated projections for empty dates (so there's data to test with on any date!)
+      // By default: EMP109 is absent, EMP101 has some sessions
+      if (t.id === 'EMP109') {
+        return { ...t, status: 'Absent' as const };
+      }
+      return { ...t, status: 'Present' as const };
+    });
+  }, [teachers, leaves, sessionAttendance, dateString]);
+
+  // Periodically check and enforce real-time date if Real-Time Sync is toggled on
+  useEffect(() => {
+    if (isRealTimeSync) {
+      const today = new Date();
+      const y = today.getFullYear();
+      const m = String(today.getMonth() + 1).padStart(2, '0');
+      const d = String(today.getDate()).padStart(2, '0');
+      const todayStr = `${y}-${m}-${d}`;
+      if (dateString !== todayStr) {
+        handleDateChange(todayStr);
+      }
+    }
+  }, [isRealTimeSync, currentTime.getMinutes(), dateString]);
+
   // --- RECONCILE LOGGED USER SESSION & REAL-TIME SYNC ---
   useEffect(() => {
     if (currentUser) {
@@ -143,20 +239,6 @@ export default function App() {
       setSchoolInfo(null);
     }
   }, [currentUser]);
-
-  // Sync simulated weekday when dateString changes
-  const handleDateChange = (newDateVal: string) => {
-    setDateString(newDateVal);
-    const dateObj = new Date(newDateVal);
-    const dayIndex = dateObj.getDay();
-    const daysArr: ('Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday')[] = [
-      'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
-    ];
-    
-    let activeDay = daysArr[dayIndex];
-    if (activeDay === 'Sunday') activeDay = 'Monday';
-    setDayOfWeek(activeDay as any);
-  };
 
   const handleLogout = async () => {
     await logoutUser();
@@ -374,7 +456,7 @@ export default function App() {
             schoolName={schoolInfo?.name || 'Your School'}
             proxies={proxies}
             notifications={notifications}
-            teachers={teachers}
+            teachers={reconciledTeachers}
             dateString={dateString}
           />
         </main>
@@ -407,16 +489,35 @@ export default function App() {
         <div className="flex flex-wrap items-center gap-3">
           
           {/* Simulation Time Machine Panel */}
-          <div className="flex items-center bg-slate-50 p-1.5 rounded-xl border border-slate-200 text-xs">
+          <div className="flex items-center bg-slate-50 p-1.5 rounded-xl border border-slate-200 text-xs gap-1">
             <span className="font-bold text-slate-400 uppercase tracking-wider px-2 shrink-0">Date Simulation:</span>
-            <input
-              id="global-sim-date"
-              type="date"
-              value={dateString}
-              onChange={(e) => handleDateChange(e.target.value)}
-              className="bg-white border border-slate-200 rounded-md py-1 px-2 font-semibold text-slate-700 focus:outline-none"
-            />
-            <span className="font-bold text-blue-700 bg-blue-50 border border-blue-100 rounded-md px-2.5 py-1 ml-2 shrink-0">
+            
+            <button
+              type="button"
+              id="toggle-real-time-sync-btn"
+              onClick={() => handleToggleRealTimeSync(!isRealTimeSync)}
+              className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                isRealTimeSync
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-250'
+              }`}
+              title={isRealTimeSync ? "Real-time auto sync is ACTIVE" : "Click to activate real-time auto sync"}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${isRealTimeSync ? 'bg-white animate-pulse' : 'bg-slate-400'}`}></span>
+              {isRealTimeSync ? 'Real-Time Sync: ON' : 'Real-Time Sync: OFF'}
+            </button>
+
+            {!isRealTimeSync && (
+              <input
+                id="global-sim-date"
+                type="date"
+                value={dateString}
+                onChange={(e) => handleDateChange(e.target.value)}
+                className="bg-white border border-slate-200 rounded-md py-1 px-2 font-semibold text-slate-700 focus:outline-none max-w-[130px]"
+              />
+            )}
+
+            <span className="font-bold text-blue-700 bg-blue-50 border border-blue-100 rounded-md px-2.5 py-1 ml-1 shrink-0 font-mono">
               {dayOfWeek.toUpperCase()}
             </span>
           </div>
@@ -504,6 +605,31 @@ export default function App() {
                 </button>
               </div>
 
+              {/* Sidebar Live Digital Clock */}
+              <div className="p-4 bg-slate-900 text-white rounded-xl border border-slate-800 flex flex-col gap-1 relative overflow-hidden shadow-sm">
+                <div className="absolute top-2 right-2 flex items-center gap-1">
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+                  </span>
+                  <span className="text-[8px] font-bold text-emerald-400 uppercase tracking-widest font-mono">LIVE CLOCK</span>
+                </div>
+                
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider font-mono">OPERATIONS HOUR</span>
+                <div className="flex items-baseline gap-1 mt-0.5">
+                  <span className="text-xl font-extrabold tracking-tight font-mono text-white">
+                    {currentTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
+                  </span>
+                  <span className="text-[9px] font-bold text-slate-400 uppercase font-mono">
+                    {currentTime.toLocaleTimeString('en-US', { hour12: true }).slice(-2)}
+                  </span>
+                </div>
+                
+                <p className="text-[9px] font-semibold text-blue-400 font-mono tracking-wide">
+                  {currentTime.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                </p>
+              </div>
+
               {/* Sidebar Menu Items */}
               <nav className="space-y-1">
                 {[
@@ -575,7 +701,7 @@ export default function App() {
                 </div>
               )}
               <TeacherAppView
-                teachers={teachers}
+                teachers={reconciledTeachers}
                 proxies={proxies}
                 leaves={leaves}
                 onApplyLeave={handleApplyLeave}
@@ -600,7 +726,7 @@ export default function App() {
             <div className="animate-in fade-in duration-200">
               {activeTab === 'dashboard' && (
                 <DashboardView
-                  teachers={teachers}
+                  teachers={reconciledTeachers}
                   proxies={proxies}
                   notifications={notifications}
                   selectedSection={selectedSection}
@@ -615,7 +741,7 @@ export default function App() {
 
               {activeTab === 'teachers' && (
                 <TeacherListView
-                  teachers={teachers}
+                  teachers={reconciledTeachers}
                   onAddTeacher={handleAddTeacher}
                   onUpdateTeacher={handleUpdateTeacher}
                   selectedSection={selectedSection}
@@ -630,7 +756,7 @@ export default function App() {
 
               {activeTab === 'timetable' && (
                 <TimetableView
-                  teachers={teachers}
+                  teachers={reconciledTeachers}
                   onUpdateTeacher={handleUpdateTeacher}
                   onBulkUpdateTeachers={handleBulkUpdateTeachers}
                   sessions={sessions}
@@ -643,7 +769,7 @@ export default function App() {
                   onUpdateSessions={(updated) => {
                     updated.forEach(s => saveSchoolData(currentUser.schoolId, 'sessions', s.id, s));
                   }}
-                  teachers={teachers}
+                  teachers={reconciledTeachers}
                   onUpdateTeacher={handleUpdateTeacher}
                   sessionAttendance={sessionAttendance}
                   onUpdateAttendance={(updated) => {
@@ -655,7 +781,7 @@ export default function App() {
 
               {activeTab === 'proxy' && (
                 <ProxyEngineView
-                  teachers={teachers}
+                  teachers={reconciledTeachers}
                   proxies={proxies}
                   onAddProxies={handleAddProxies}
                   onUpdateProxyStatus={handleUpdateProxyStatus}
@@ -672,7 +798,7 @@ export default function App() {
 
               {activeTab === 'leaves' && (
                 <LeaveWorkflowView
-                  teachers={teachers}
+                  teachers={reconciledTeachers}
                   leaves={leaves}
                   onApproveLeave={handleApproveLeave}
                   onRejectLeave={handleRejectLeave}
@@ -686,7 +812,7 @@ export default function App() {
 
               {activeTab === 'reports' && (
                 <ReportsView
-                  teachers={teachers}
+                  teachers={reconciledTeachers}
                   proxies={proxies}
                   leaves={leaves}
                   sessions={sessions}
