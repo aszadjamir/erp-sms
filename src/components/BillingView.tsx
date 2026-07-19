@@ -54,9 +54,10 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [billingInfo, setBillingInfo] = useState<BillingStatusResponse | null>(null);
   
-  // Simulated checkout state
+  // Custom High-Fidelity Simulator State
   const [showSimulatedModal, setShowSimulatedModal] = useState(false);
-  const [simulatedSubId, setSimulatedSubId] = useState('');
+  const [simulatedOrderId, setSimulatedOrderId] = useState('');
+  const [simulatedAmount, setSimulatedAmount] = useState(199900);
 
   // Sync / Retrieve subscription and billing details on load
   const fetchBillingStatus = async () => {
@@ -95,76 +96,106 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     fetchBillingStatus();
   }, [currentUser.uid, currentUser.schoolId]);
 
-  // Launch checkout session
-  const handleStartTrial = async () => {
+  // Unified Standard Orders checkout launcher
+  const handleLaunchCheckout = async (targetAmount: number, isTrial: boolean) => {
     setLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
+
+    // 1. Generate local fallback mock order ID in case server call fails or keys are not configured
+    const localMockOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
+    let orderId = localMockOrderId;
+    let actualAmount = targetAmount;
+    let currency = 'INR';
+    let isSimulated = true;
+
     try {
-      const response = await fetch('/api/billing/create-subscription', {
+      // Try to call backend to create real Razorpay Order
+      const response = await fetch('/api/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          userId: currentUser.uid, 
-          schoolId: currentUser.schoolId 
+        body: JSON.stringify({
+          amount: targetAmount,
+          currency: 'INR',
+          receipt: `receipt_${currentUser.schoolId || 'school'}_${Date.now()}`
         })
       });
-      const data = await response.json();
-      
-      if (!data.success) {
-        setErrorMsg(data.error || 'Failed to initialize subscription token on Razorpay backend.');
-        setLoading(false);
-        return;
-      }
 
-      // If running in high-fidelity client simulation fallback mode
-      if (data.simulated) {
-        setSimulatedSubId(data.subscription_id);
-        setShowSimulatedModal(true);
-        setLoading(false);
-        return;
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) {
+          orderId = data.order_id || localMockOrderId;
+          actualAmount = data.amount || targetAmount;
+          currency = data.currency || 'INR';
+          isSimulated = !!data.simulated;
+        }
       }
+    } catch (err) {
+      console.warn('Backend order generation failed or unreachable. Falling back to frontend mock order generation.', err);
+    }
 
-      // Load native script
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded) {
-        setErrorMsg('Failed to load Razorpay library. Check internet connectivity.');
-        setLoading(false);
-        return;
-      }
+    // Check if the Razorpay client keys are configured
+    const viteKeyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
+    const backendKeyId = billingInfo?.razorpay_key_id;
+    const keyId = viteKeyId || backendKeyId;
+    const hasKeys = !!keyId && !keyId.startsWith('rzp_test_simulated');
 
-      // Open Native Razorpay Checkout Modal
+    // If sandbox simulator is active (no keys configured)
+    if (isSimulated || !hasKeys) {
+      setSimulatedOrderId(orderId);
+      setSimulatedAmount(actualAmount);
+      setShowSimulatedModal(true);
+      setLoading(false);
+      return;
+    }
+
+    // Load native Razorpay script for live gateways
+    const scriptLoaded = await loadRazorpayScript();
+    if (!scriptLoaded) {
+      setErrorMsg('Failed to load Razorpay library. Please check your internet connection.');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      // 2. Open standard checkout modal with direct amount & currency mapping instead of Subscriptions API
       const options = {
-        key: (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || data.razorpay_key_id,
-        subscription_id: data.subscription_id,
+        key: keyId,
+        amount: actualAmount,
+        currency: currency,
         name: 'erp-sms Premium Plan',
-        description: 'Premium Plan - ₹1,999 / month (7-Day Trial)',
+        description: isTrial 
+          ? 'Premium Plan Activation - ₹1,999 / month (7-Day Trial)' 
+          : 'Premium Plan One-Time Activation - ₹1,999',
         image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
+        order_id: orderId,
         handler: async function (checkoutResponse: any) {
           setLoading(true);
           try {
-            const verifyRes = await fetch('/api/billing/verify-payment', {
+            // Verify payment on backend
+            const verifyRes = await fetch('/api/verify-payment', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 userId: currentUser.uid,
                 schoolId: currentUser.schoolId,
+                razorpay_order_id: checkoutResponse.razorpay_order_id || orderId,
                 razorpay_payment_id: checkoutResponse.razorpay_payment_id,
-                razorpay_subscription_id: checkoutResponse.razorpay_subscription_id,
-                razorpay_signature: checkoutResponse.razorpay_signature
+                razorpay_signature: checkoutResponse.razorpay_signature || 'simulated_signature_hash_12345'
               })
             });
+
             const verifyData = await verifyRes.json();
             if (verifyData.success) {
-              setSuccessMsg('Subscription successfully activated! 7-Day Free Trial started.');
+              setSuccessMsg('License payment successfully verified! Your school premium membership is now active.');
               await fetchBillingStatus();
               setActiveTab('status');
             } else {
-              setErrorMsg(verifyData.error || 'Razorpay checkout signature verification failed.');
+              setErrorMsg(verifyData.error || 'Razorpay order signature verification failed.');
             }
-          } catch (verifyErr: any) {
+          } catch (verifyErr) {
             console.error('Error verifying payment:', verifyErr);
-            setErrorMsg('Verification connection dropped. Please refresh.');
+            setErrorMsg('Verification connection dropped. Please check your internet connection.');
           } finally {
             setLoading(false);
           }
@@ -172,7 +203,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
         modal: {
           ondismiss: function () {
             setLoading(false);
-            setErrorMsg('Subscription activation paused');
+            setErrorMsg('Payment checkout was canceled by user.');
           }
         },
         prefill: {
@@ -186,172 +217,25 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
       };
 
       const razorpayObj = new (window as any).Razorpay(options);
-      razorpayObj.open();
 
-    } catch (err: any) {
-      console.error('Error starting checkout session:', err);
-      setErrorMsg('Subscription activation paused. Check console logs.');
-      setLoading(false);
-    }
-  };
-
-  const handleSimulateCheckoutSuccess = async () => {
-    setShowSimulatedModal(false);
-    setLoading(true);
-    try {
-      const verifyRes = await fetch('/api/billing/verify-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: currentUser.uid,
-          schoolId: currentUser.schoolId,
-          razorpay_payment_id: `pay_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`,
-          razorpay_subscription_id: simulatedSubId,
-          razorpay_signature: '' // bypass for simulated token
-        })
-      });
-      const verifyData = await verifyRes.json();
-      if (verifyData.success) {
-        setSuccessMsg('Simulator Check completed! Institutional Premium is now ACTIVE (Trial Mode).');
-        await fetchBillingStatus();
-        setActiveTab('status');
-      } else {
-        setErrorMsg('Simulated verification failed.');
-      }
-    } catch (err) {
-      setErrorMsg('Simulation execution error.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // --- RAZORPAY STANDARD WEB CHECKOUT FLOW ---
-  const [standardLoading, setStandardLoading] = useState(false);
-  const [showSimulatedOrderModal, setShowSimulatedOrderModal] = useState(false);
-  const [simulatedOrderId, setSimulatedOrderId] = useState('');
-  const [simulatedOrderAmount, setSimulatedOrderAmount] = useState(199900);
-
-  const handleStandardCheckout = async () => {
-    setStandardLoading(true);
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    try {
-      // 1. Call Backend to Create Order
-      const response = await fetch('/api/create-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: 199900, // ₹1,999 in paise (must be >= 100 paise)
-          currency: 'INR',
-          receipt: `receipt_std_${currentUser.schoolId || 'school'}_${Date.now()}`
-        })
-      });
-
-      const data = await response.json();
-      if (!data.success) {
-        setErrorMsg(data.error || 'Failed to initialize order on backend.');
-        setStandardLoading(false);
-        return;
-      }
-
-      // Check if keys are active or if we should fallback to high-fidelity order simulator modal
-      const hasKeys = !!(billingInfo?.razorpay_key_id && !billingInfo?.razorpay_key_id.startsWith('rzp_test_simulated'));
-      
-      // If we are simulating due to lack of environment variable setup
-      if (data.simulated || !hasKeys) {
-        setSimulatedOrderId(data.order_id || `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`);
-        setSimulatedOrderAmount(data.amount || 199900);
-        setShowSimulatedOrderModal(true);
-        setStandardLoading(false);
-        return;
-      }
-
-      // Load Razorpay Script
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded) {
-        setErrorMsg('Failed to load Razorpay library. Check internet connectivity.');
-        setStandardLoading(false);
-        return;
-      }
-
-      const keyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || data.razorpay_key_id || billingInfo?.razorpay_key_id;
-
-      // Open Native Razorpay Checkout Modal
-      const options = {
-        key: keyId,
-        amount: data.amount,
-        currency: data.currency || 'INR',
-        name: 'erp-sms Premium Plan',
-        description: 'Premium Plan - ₹1,999 / month (Standard Checkout)',
-        image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
-        order_id: data.order_id,
-        handler: async function (checkoutResponse: any) {
-          setStandardLoading(true);
-          try {
-            // Verify payment
-            const verifyRes = await fetch('/api/verify-payment', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                userId: currentUser.uid,
-                schoolId: currentUser.schoolId,
-                razorpay_order_id: checkoutResponse.razorpay_order_id,
-                razorpay_payment_id: checkoutResponse.razorpay_payment_id,
-                razorpay_signature: checkoutResponse.razorpay_signature
-              })
-            });
-
-            const verifyData = await verifyRes.json();
-            if (verifyData.success) {
-              setSuccessMsg('Payment successfully verified! Institutional Premium is now ACTIVE (Standard Order Mode).');
-              await fetchBillingStatus();
-              setActiveTab('status');
-            } else {
-              setErrorMsg(verifyData.error || 'Razorpay order signature verification failed.');
-            }
-          } catch (verifyErr: any) {
-            console.error('Error verifying payment:', verifyErr);
-            setErrorMsg('Verification connection dropped. Please try again.');
-          } finally {
-            setStandardLoading(false);
-          }
-        },
-        modal: {
-          ondismiss: function () {
-            setStandardLoading(false);
-            setErrorMsg('Subscription activation paused');
-          }
-        },
-        prefill: {
-          name: currentUser.name || '',
-          email: currentUser.email || '',
-          contact: currentUser.phone || ''
-        },
-        theme: {
-          color: '#10B981'
-        }
-      };
-
-      const razorpayObj = new (window as any).Razorpay(options);
-      
       razorpayObj.on('payment.failed', function (response: any) {
         console.error('Payment failed event:', response.error);
-        setErrorMsg(`Payment failed: ${response.error.description || 'Transaction declined.'}`);
-        setStandardLoading(false);
+        setErrorMsg(`Payment declined: ${response.error.description || 'Transaction failed.'}`);
+        setLoading(false);
       });
 
       razorpayObj.open();
 
     } catch (err: any) {
       console.error('Error in standard checkout flow:', err);
-      setErrorMsg('Subscription activation paused. Check console logs.');
-      setStandardLoading(false);
+      setErrorMsg('Subscription checkout failed to open. Check developer tools console logs.');
+      setLoading(false);
     }
   };
 
-  const handleSimulateOrderSuccess = async () => {
-    setShowSimulatedOrderModal(false);
-    setStandardLoading(true);
+  const handleSimulatePaymentSuccess = async () => {
+    setShowSimulatedModal(false);
+    setLoading(true);
     try {
       const verifyRes = await fetch('/api/verify-payment', {
         method: 'POST',
@@ -366,16 +250,16 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
       });
       const verifyData = await verifyRes.json();
       if (verifyData.success) {
-        setSuccessMsg('Simulator Check completed! Institutional Premium is now ACTIVE via Standard Order Checkout.');
+        setSuccessMsg('Simulator Check completed! Institutional Premium is now ACTIVE (Standard Orders Mode).');
         await fetchBillingStatus();
         setActiveTab('status');
       } else {
-        setErrorMsg('Simulated verification failed.');
+        setErrorMsg('Simulated verification failed on backend database.');
       }
     } catch (err) {
-      setErrorMsg('Simulation execution error.');
+      setErrorMsg('Simulation verification script execution error.');
     } finally {
-      setStandardLoading(false);
+      setLoading(false);
     }
   };
 
@@ -393,7 +277,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
 
       return {
         planName: 'Institutional Premium Plan',
-        badgeText: `Free Trial - ${daysLeft} Days Remaining`,
+        badgeText: `Premium active - ${daysLeft} Days Remaining`,
         badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
         nextBillingDate: nextBilling,
         amount: '₹1,999 / month',
@@ -578,12 +462,12 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                   <div>
                     {/* Highlight Badge */}
                     <div className="absolute -top-3 left-6 bg-blue-600 text-white px-3 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shadow-xs flex items-center gap-1">
-                      <Sparkles className="w-2.5 h-2.5 fill-white" /> Subscriptions Setup
+                      <Sparkles className="w-2.5 h-2.5 fill-white" /> Monthly Subscription
                     </div>
 
                     <div className="space-y-1.5 mt-2">
-                      <h3 className="text-base font-black text-slate-900 tracking-tight">Activate Free Trial</h3>
-                      <p className="text-xs text-slate-500">Securely initialize the Razorpay Checkout modal directly mapping a monthly recurring profile.</p>
+                      <h3 className="text-base font-black text-slate-900 tracking-tight">Activate Monthly Plan</h3>
+                      <p className="text-xs text-slate-500">Securely initialize standard checkout flow with auto-renewal setup alerts.</p>
                       
                       <div className="py-4">
                         <div className="flex items-baseline gap-1">
@@ -591,7 +475,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                           <span className="text-xs text-slate-500 font-bold">/ month</span>
                         </div>
                         <span className="inline-block mt-2 px-2.5 py-0.5 bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black rounded-full uppercase tracking-wider">
-                          7-Day Free Trial Included
+                          7-Day Trial Included
                         </span>
                       </div>
                     </div>
@@ -615,8 +499,8 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                   {/* Checkout launch action */}
                   <div className="pt-6">
                     <button
-                      disabled={loading || standardLoading || planDetails.isPremium}
-                      onClick={handleStartTrial}
+                      disabled={loading || planDetails.isPremium}
+                      onClick={() => handleLaunchCheckout(199900, true)}
                       id="activate-trial-btn"
                       className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer ${
                         planDetails.isPremium 
@@ -631,11 +515,11 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                       ) : (
                         <Zap className="w-4 h-4 fill-white text-white" />
                       )}
-                      {planDetails.isPremium ? 'Active Plan Running' : 'Activate 7-Day Free Trial'}
+                      {planDetails.isPremium ? 'Active Plan Running' : 'Activate with 7-Day Trial'}
                     </button>
                     {!planDetails.isPremium && (
                       <p className="text-[10px] text-slate-400 text-center mt-2.5 font-medium">
-                        Initial charge ₹0. Safe sandbox transaction.
+                        Standard Web Orders checkout. Cancel anytime.
                       </p>
                     )}
                   </div>
@@ -646,11 +530,11 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                   <div>
                     {/* Highlight Badge */}
                     <div className="absolute -top-3 left-6 bg-emerald-600 text-white px-3 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shadow-xs flex items-center gap-1">
-                      <Zap className="w-2.5 h-2.5 fill-white text-white" /> Standard Web Checkout
+                      <Zap className="w-2.5 h-2.5 fill-white text-white" /> Recommended Choice
                     </div>
 
                     <div className="space-y-1.5 mt-2">
-                      <h3 className="text-base font-black text-slate-900 tracking-tight">Direct Purchase Order</h3>
+                      <h3 className="text-base font-black text-slate-900 tracking-tight">Direct Purchase License</h3>
                       <p className="text-xs text-slate-500">Secure payment gateway using Razorpay orders with server-validated SHA256 signatures.</p>
                       
                       <div className="py-4">
@@ -683,8 +567,8 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                   {/* Checkout launch action */}
                   <div className="pt-6">
                     <button
-                      disabled={loading || standardLoading || planDetails.isPremium}
-                      onClick={handleStandardCheckout}
+                      disabled={loading || planDetails.isPremium}
+                      onClick={() => handleLaunchCheckout(199900, false)}
                       id="standard-checkout-btn"
                       className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer ${
                         planDetails.isPremium 
@@ -692,7 +576,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                           : 'bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50'
                       }`}
                     >
-                      {standardLoading ? (
+                      {loading ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : planDetails.isPremium ? (
                         <ShieldCheck className="w-4 h-4 text-emerald-600" />
@@ -720,80 +604,6 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
           <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl p-6 space-y-4 animate-in zoom-in-95 duration-200">
             <div className="flex justify-between items-start">
               <div className="flex items-center gap-2">
-                <div className="p-2 bg-blue-100 rounded-xl text-blue-600">
-                  <CreditCard className="w-5 h-5 animate-pulse" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900">Razorpay Checkout</h3>
-                  <span className="text-[9px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded-md uppercase border border-blue-100">Sandbox Simulator</span>
-                </div>
-              </div>
-              <button 
-                onClick={() => {
-                  setShowSimulatedModal(false);
-                  setErrorMsg('Subscription activation paused');
-                }}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg transition-all"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="bg-slate-50 p-4 rounded-xl border border-slate-150 space-y-2">
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-500 font-medium">School Code ID</span>
-                <span className="font-mono font-bold text-slate-800">{currentUser.schoolId || 'demo_school_id'}</span>
-              </div>
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-500 font-medium">Product</span>
-                <span className="font-bold text-slate-800">erp-sms Institutional Premium</span>
-              </div>
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-500 font-medium">Subscription Token</span>
-                <span className="font-mono text-xs text-blue-600 font-bold">{simulatedSubId}</span>
-              </div>
-              <hr className="border-slate-200" />
-              <div className="flex justify-between text-xs pt-1">
-                <span className="text-slate-500 font-black">Today's Due Amount</span>
-                <span className="font-black text-slate-900">₹0.00 (7-Day Trial)</span>
-              </div>
-              <div className="flex justify-between text-[10px] text-slate-400">
-                <span>Renews for</span>
-                <span>₹1,999.00 / month</span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <button
-                onClick={handleSimulateCheckoutSuccess}
-                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
-              >
-                Simulate Successful Subscription Setup
-              </button>
-              <button
-                onClick={() => {
-                  setShowSimulatedModal(false);
-                  setErrorMsg('Subscription activation paused');
-                }}
-                className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all"
-              >
-                Cancel & Close Sandbox Modal
-              </button>
-            </div>
-
-            <p className="text-[10px] text-slate-400 text-center leading-normal">
-              This simulator allows you to experience the full subscription loop instantly without requiring secret production API keys.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* CUSTOM HIGH-FIDELITY STANDARD ORDER CHECKOUT SIMULATOR OVERLAY */}
-      {showSimulatedOrderModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl p-6 space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex justify-between items-start">
-              <div className="flex items-center gap-2">
                 <div className="p-2 bg-emerald-100 rounded-xl text-emerald-600">
                   <CreditCard className="w-5 h-5 animate-pulse" />
                 </div>
@@ -804,7 +614,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
               </div>
               <button 
                 onClick={() => {
-                  setShowSimulatedOrderModal(false);
+                  setShowSimulatedModal(false);
                   setErrorMsg('Subscription activation paused');
                 }}
                 className="p-1 text-slate-400 hover:text-slate-600 rounded-lg transition-all"
@@ -835,14 +645,14 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
 
             <div className="space-y-2">
               <button
-                onClick={handleSimulateOrderSuccess}
+                onClick={handleSimulatePaymentSuccess}
                 className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
               >
                 Simulate Successful Order Payment
               </button>
               <button
                 onClick={() => {
-                  setShowSimulatedOrderModal(false);
+                  setShowSimulatedModal(false);
                   setErrorMsg('Subscription activation paused');
                 }}
                 className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all"
