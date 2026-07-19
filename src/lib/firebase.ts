@@ -89,8 +89,30 @@ export const shouldFallbackToSimulation = (err: any): boolean => {
     errStr.includes('failed-precondition') ||
     errStr.includes('api-key-not-valid') ||
     errStr.includes('invalid-api-key') ||
-    errStr.includes('configuration')
+    errStr.includes('configuration') ||
+    errStr.includes('operation-not-allowed') ||
+    errStr.includes('timeout') ||
+    errStr.includes('timed out') ||
+    errStr.includes('timed-out')
   );
+};
+
+// --- PROMISE TIMEOUT WRAPPER ---
+export const withTimeout = <T>(promise: Promise<T>, timeoutMs: number = 1500): Promise<T> => {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("Firebase operation timed out. Seamlessly activating high-fidelity simulator fallback."));
+    }, timeoutMs);
+    promise
+      .then((res) => {
+        clearTimeout(timer);
+        resolve(res);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
 };
 
 // --- SECURE MULTI-TENANT SIMULATOR (for Instant AI Studio Preview & Local Dev) ---
@@ -365,7 +387,7 @@ export const createSchool = async (
   if (db) {
     try {
       // 1. Create School document in Firestore
-      await setDoc(doc(db, 'schools', schoolId), newSchool);
+      await withTimeout(setDoc(doc(db, 'schools', schoolId), newSchool));
       
       // 2. Seed initial collection tables for this school in Firestore
       const batchPromises = [
@@ -375,12 +397,12 @@ export const createSchool = async (
         ...INITIAL_PROXIES.map(p => setDoc(doc(db!, 'schools', schoolId, 'proxies', p.id), p)),
         setDoc(doc(db, 'schools', schoolId, 'settings', 'rules'), INITIAL_RULES)
       ];
-      await Promise.all(batchPromises);
+      await withTimeout(Promise.all(batchPromises), 2500);
 
       // 3. Link Administrator account if provided
       if (adminUid) {
-        await setDoc(doc(db, 'users', adminUid), { schoolId }, { merge: true });
-        await setDoc(doc(db, 'schools', schoolId, 'users', adminUid), { schoolId }, { merge: true });
+        await withTimeout(setDoc(doc(db, 'users', adminUid), { schoolId }, { merge: true }));
+        await withTimeout(setDoc(doc(db, 'schools', schoolId, 'users', adminUid), { schoolId }, { merge: true }));
       }
 
       return newSchool;
@@ -412,7 +434,7 @@ export const findSchoolByCode = async (schoolCode: string): Promise<SchoolInfo |
   if (db) {
     try {
       const q = query(collection(db, 'schools'), where('schoolCode', '==', code));
-      const snap = await getDocs(q);
+      const snap = await withTimeout(getDocs(q));
       if (!snap.empty) {
         return snap.docs[0].data() as SchoolInfo;
       }
@@ -434,7 +456,7 @@ export const findSchoolByCode = async (schoolCode: string): Promise<SchoolInfo |
 export const getSchoolInfo = async (schoolId: string): Promise<SchoolInfo | null> => {
   if (db) {
     try {
-      const snap = await getDoc(doc(db, 'schools', schoolId));
+      const snap = await withTimeout(getDoc(doc(db, 'schools', schoolId)));
       return snap.exists() ? (snap.data() as SchoolInfo) : null;
     } catch (err) {
       console.warn("⚠️ Firestore getSchoolInfo failed. Falling back to local simulation:", err);
@@ -480,10 +502,31 @@ export const subscribeToSchoolData = (
       }
       
       const loadAndPublish = () => {
-        const dataStr = localStorage.getItem(`school_state_${schoolId}`);
-        if (dataStr) {
-          onUpdate(JSON.parse(dataStr));
+        let dataStr = localStorage.getItem(`school_state_${schoolId}`);
+        if (!dataStr) {
+          const seedState: SimulatedState = {
+            teachers: INITIAL_TEACHERS,
+            sessions: INITIAL_SESSIONS,
+            attendance: INITIAL_TEACHERS.map(t => {
+              const defaultSess = t.id === 'EMP101' ? ['SES001', 'SES002'] : (t.section === 'Secondary' ? ['SES002'] : ['SES001']);
+              return defaultSess.map(sId => ({
+                id: `ATT_${t.id}_${sId}`,
+                teacherId: t.id,
+                sessionId: sId,
+                date: '2026-07-17',
+                status: t.id === 'EMP109' ? 'Absent' as const : 'Present' as const
+              }));
+            }).flat(),
+            leaves: INITIAL_LEAVES,
+            proxies: INITIAL_PROXIES,
+            notifications: INITIAL_NOTIFICATIONS,
+            rules: INITIAL_RULES,
+            sectionMappings: { prePrimary: [], primary: [], secondary: [] }
+          };
+          localStorage.setItem(`school_state_${schoolId}`, JSON.stringify(seedState));
+          dataStr = JSON.stringify(seedState);
         }
+        onUpdate(JSON.parse(dataStr));
       };
 
       loadAndPublish();
@@ -503,8 +546,26 @@ export const subscribeToSchoolData = (
       };
     };
 
+    // Watchdog timer: fallback pre-emptively if server is unresponsive
+    const watchdog = setTimeout(() => {
+      if (!fallbackActive) {
+        console.warn("⏱️ Firestore live sync took too long to connect. Pre-emptively activating high-fidelity simulator fallback.");
+        activateLocalFallback();
+      }
+    }, 1500);
+
+    let receivedCount = 0;
+    const markReceived = () => {
+      receivedCount++;
+      if (receivedCount >= 7) {
+        clearTimeout(watchdog);
+      }
+    };
+
     try {
+      let teachersFirst = true;
       const unsubTeachers = onSnapshot(collection(db, 'schools', schoolId, 'teachers'), (snap) => {
+        if (teachersFirst) { teachersFirst = false; markReceived(); }
         state.teachers = snap.docs.map(d => d.data() as Teacher);
         if (!unsubscribed && !fallbackActive) onUpdate({ ...state });
       }, (error) => {
@@ -512,7 +573,9 @@ export const subscribeToSchoolData = (
         activateLocalFallback();
       });
 
+      let sessionsFirst = true;
       const unsubSessions = onSnapshot(collection(db, 'schools', schoolId, 'sessions'), (snap) => {
+        if (sessionsFirst) { sessionsFirst = false; markReceived(); }
         state.sessions = snap.docs.map(d => d.data() as Session);
         if (!unsubscribed && !fallbackActive) onUpdate({ ...state });
       }, (error) => {
@@ -520,7 +583,9 @@ export const subscribeToSchoolData = (
         activateLocalFallback();
       });
 
+      let attendanceFirst = true;
       const unsubAttendance = onSnapshot(collection(db, 'schools', schoolId, 'attendance'), (snap) => {
+        if (attendanceFirst) { attendanceFirst = false; markReceived(); }
         state.attendance = snap.docs.map(d => d.data() as SessionAttendance);
         if (!unsubscribed && !fallbackActive) onUpdate({ ...state });
       }, (error) => {
@@ -528,7 +593,9 @@ export const subscribeToSchoolData = (
         activateLocalFallback();
       });
 
+      let leavesFirst = true;
       const unsubLeaves = onSnapshot(collection(db, 'schools', schoolId, 'leaves'), (snap) => {
+        if (leavesFirst) { leavesFirst = false; markReceived(); }
         state.leaves = snap.docs.map(d => d.data() as LeaveRequest);
         if (!unsubscribed && !fallbackActive) onUpdate({ ...state });
       }, (error) => {
@@ -536,7 +603,9 @@ export const subscribeToSchoolData = (
         activateLocalFallback();
       });
 
+      let proxiesFirst = true;
       const unsubProxies = onSnapshot(collection(db, 'schools', schoolId, 'proxies'), (snap) => {
+        if (proxiesFirst) { proxiesFirst = false; markReceived(); }
         state.proxies = snap.docs.map(d => d.data() as ProxyAssignment);
         if (!unsubscribed && !fallbackActive) onUpdate({ ...state });
       }, (error) => {
@@ -544,7 +613,9 @@ export const subscribeToSchoolData = (
         activateLocalFallback();
       });
 
+      let notificationsFirst = true;
       const unsubNotifications = onSnapshot(collection(db, 'schools', schoolId, 'notifications'), (snap) => {
+        if (notificationsFirst) { notificationsFirst = false; markReceived(); }
         state.notifications = snap.docs.map(d => d.data() as AppNotification);
         if (!unsubscribed && !fallbackActive) onUpdate({ ...state });
       }, (error) => {
@@ -552,7 +623,9 @@ export const subscribeToSchoolData = (
         activateLocalFallback();
       });
 
+      let rulesFirst = true;
       const unsubRules = onSnapshot(doc(db, 'schools', schoolId, 'settings', 'rules'), (snap) => {
+        if (rulesFirst) { rulesFirst = false; markReceived(); }
         if (snap.exists()) {
           state.rules = snap.data() as SchedulingRule;
           if (!unsubscribed && !fallbackActive) onUpdate({ ...state });
@@ -564,6 +637,7 @@ export const subscribeToSchoolData = (
 
       unsubAll = () => {
         unsubscribed = true;
+        clearTimeout(watchdog);
         if (!fallbackActive) {
           unsubTeachers();
           unsubSessions();
@@ -587,10 +661,31 @@ export const subscribeToSchoolData = (
   } else {
     // High-Fidelity Local Simulation live listener
     const loadAndPublish = () => {
-      const dataStr = localStorage.getItem(`school_state_${schoolId}`);
-      if (dataStr) {
-        onUpdate(JSON.parse(dataStr));
+      let dataStr = localStorage.getItem(`school_state_${schoolId}`);
+      if (!dataStr) {
+        const seedState: SimulatedState = {
+          teachers: INITIAL_TEACHERS,
+          sessions: INITIAL_SESSIONS,
+          attendance: INITIAL_TEACHERS.map(t => {
+            const defaultSess = t.id === 'EMP101' ? ['SES001', 'SES002'] : (t.section === 'Secondary' ? ['SES002'] : ['SES001']);
+            return defaultSess.map(sId => ({
+              id: `ATT_${t.id}_${sId}`,
+              teacherId: t.id,
+              sessionId: sId,
+              date: '2026-07-17',
+              status: t.id === 'EMP109' ? 'Absent' as const : 'Present' as const
+            }));
+          }).flat(),
+          leaves: INITIAL_LEAVES,
+          proxies: INITIAL_PROXIES,
+          notifications: INITIAL_NOTIFICATIONS,
+          rules: INITIAL_RULES,
+          sectionMappings: { prePrimary: [], primary: [], secondary: [] }
+        };
+        localStorage.setItem(`school_state_${schoolId}`, JSON.stringify(seedState));
+        dataStr = JSON.stringify(seedState);
       }
+      onUpdate(JSON.parse(dataStr));
     };
 
     loadAndPublish();
