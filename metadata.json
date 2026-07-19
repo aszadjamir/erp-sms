@@ -1,0 +1,6 @@
+{
+  "name": "Substitute Management System",
+  "description": "An automated school substitute teacher management and proxy scheduling system with section segregation, analytics, timetables, and notification management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

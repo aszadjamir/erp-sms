@@ -1,0 +1,591 @@
+import React, { useState } from 'react';
+import { Teacher, ProxyAssignment, AppNotification, Section, Session, SessionAttendance } from '../types';
+import { 
+  Users, 
+  CheckCircle, 
+  XCircle, 
+  Clock, 
+  AlertTriangle, 
+  Layers, 
+  Bell, 
+  Calendar,
+  Zap,
+  ArrowRight,
+  School,
+  Activity
+} from 'lucide-react';
+
+interface DashboardViewProps {
+  teachers: Teacher[];
+  proxies: ProxyAssignment[];
+  notifications: AppNotification[];
+  selectedSection: 'All' | Section;
+  setSelectedSection: (section: 'All' | Section) => void;
+  onNavigate: (tab: string) => void;
+  dayOfWeek: string;
+  dateString: string;
+  sessions: Session[];
+  sessionAttendance: SessionAttendance[];
+}
+
+export default function DashboardView({
+  teachers,
+  proxies,
+  notifications,
+  selectedSection,
+  setSelectedSection,
+  onNavigate,
+  dayOfWeek,
+  dateString,
+  sessions,
+  sessionAttendance
+}: DashboardViewProps) {
+  
+  // Active sessions
+  const activeSessions = sessions.filter(s => s.status === 'Active');
+  const [focusedSessionId, setFocusedSessionId] = useState<string>(activeSessions[0]?.id || 'SES001');
+
+  // Filter teachers & proxies based on selectedSection
+  const filteredTeachers = selectedSection === 'All' 
+    ? teachers 
+    : teachers.filter(t => t.section === selectedSection || (t.sections && t.sections.includes(selectedSection)));
+    
+  const filteredProxies = selectedSection === 'All'
+    ? proxies.filter(p => p.date === dateString)
+    : proxies.filter(p => p.date === dateString && p.section === selectedSection);
+
+  // Statistics calculations
+  const totalTeachers = filteredTeachers.length;
+  const teachersPresent = filteredTeachers.filter(t => t.status === 'Present').length;
+  const teachersAbsent = filteredTeachers.filter(t => t.status === 'Absent' || t.status === 'On Leave' || t.status === 'Emergency Leave').length;
+  const halfDayTeachers = filteredTeachers.filter(t => t.status === 'Half Day').length;
+
+  // Active proxies for today
+  const activeProxiesCount = filteredProxies.length;
+  const acceptedProxiesCount = filteredProxies.filter(p => p.status === 'Accepted' || p.status === 'Completed').length;
+
+  // Find all affected class periods for absent teachers today that are waiting for substitutes
+  const absentTeacherIds = filteredTeachers
+    .filter(t => t.status === 'Absent' || t.status === 'On Leave' || t.status === 'Emergency Leave')
+    .map(t => t.id);
+
+  let totalAffectedPeriods = 0;
+  let filledPeriods = 0;
+
+  filteredTeachers
+    .filter(t => absentTeacherIds.includes(t.id))
+    .forEach(t => {
+      const todayClasses = t.timetable.filter(entry => entry.day === dayOfWeek && entry.period !== 5); // Exclude lunch
+      totalAffectedPeriods += todayClasses.length;
+    });
+
+  filledPeriods = filteredProxies.filter(p => p.status !== 'Rejected').length;
+  const waitingClassesCount = Math.max(0, totalAffectedPeriods - filledPeriods);
+
+  // Calculate free periods available today
+  let totalFreePeriodsToday = 0;
+  const presentTeachers = filteredTeachers.filter(t => t.status === 'Present');
+  
+  presentTeachers.forEach(teacher => {
+    for (let p = 1; p <= 8; p++) {
+      if (p === 5) continue; // skip lunch
+      
+      const hasOwnClass = teacher.timetable.some(entry => entry.day === dayOfWeek && entry.period === p);
+      const hasProxy = filteredProxies.some(proxy => proxy.proxyTeacherId === teacher.id && proxy.period === p && proxy.status !== 'Rejected');
+      
+      if (!hasOwnClass && !hasProxy) {
+        totalFreePeriodsToday++;
+      }
+    }
+  });
+
+  // Calculate stats for a given session helper
+  const getSessionStats = (s: Session) => {
+    const sTeachers = teachers.filter(t => {
+      const allowedSess = t.sessions || (t.section === 'Secondary' ? ['SES002'] : ['SES001']);
+      return allowedSess.includes(s.id);
+    });
+
+    let present = 0;
+    let absent = 0;
+    let onLeave = 0;
+
+    sTeachers.forEach(t => {
+      const record = sessionAttendance.find(a => a.teacherId === t.id && a.sessionId === s.id && a.date === dateString);
+      const status = record ? record.status : t.status;
+      if (status === 'Present') present++;
+      else if (status === 'Absent' || status === 'Half Day') absent++;
+      else onLeave++;
+    });
+
+    const sProxies = proxies.filter(p => p.date === dateString && (p.sessionId === s.id || s.sections.includes(p.section)));
+    const assigned = sProxies.length;
+    const pending = sProxies.filter(p => p.status === 'Assigned').length;
+    const accepted = sProxies.filter(p => p.status === 'Accepted' || p.status === 'Completed').length;
+
+    return {
+      total: sTeachers.length,
+      present,
+      absent,
+      onLeave,
+      assigned,
+      pending,
+      accepted
+    };
+  };
+
+  // Focused session stats
+  const focusedSession = sessions.find(s => s.id === focusedSessionId) || activeSessions[0];
+  const focusedStats = focusedSession ? getSessionStats(focusedSession) : null;
+
+  // Today's schedule events listing
+  const todaySchedule: {
+    period: number;
+    time: string;
+    className: string;
+    subject: string;
+    originalTeacher: string;
+    section: Section;
+    substituteTeacher: string | null;
+    status: 'Scheduled' | 'Substitute Assigned' | 'Waiting' | 'Completed';
+  }[] = [];
+
+  teachers.forEach(t => {
+    t.timetable.forEach(entry => {
+      if (entry.day === dayOfWeek) {
+        // filter by section if required
+        if (selectedSection !== 'All' && t.section !== selectedSection) {
+          return;
+        }
+
+        const proxy = proxies.find(
+          p => p.date === dateString && 
+               p.absentTeacherId === t.id && 
+               p.period === entry.period && 
+               p.status !== 'Rejected'
+        );
+
+        const isAbsent = t.status === 'Absent' || t.status === 'On Leave' || t.status === 'Emergency Leave';
+
+        todaySchedule.push({
+          period: entry.period,
+          time: entry.time,
+          className: entry.className,
+          subject: entry.subject,
+          originalTeacher: t.name,
+          section: t.section,
+          substituteTeacher: proxy ? proxy.proxyTeacherName : null,
+          status: isAbsent 
+            ? (proxy ? (proxy.status === 'Completed' ? 'Completed' : 'Substitute Assigned') : 'Waiting')
+            : 'Scheduled'
+        });
+      }
+    });
+  });
+
+  // Sort schedule by period
+  todaySchedule.sort((a, b) => a.period - b.period);
+
+  return (
+    <div className="space-y-6">
+      {/* Header and Section Selector */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h2 id="dashboard-title" className="text-2xl font-semibold text-slate-900 tracking-tight">Administrative Control Dashboard</h2>
+          <p className="text-slate-500 text-sm mt-1">
+            Overview of {dayOfWeek}, {new Date(dateString).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+          </p>
+        </div>
+
+        {/* School Segregation Filter */}
+        <div className="flex bg-slate-100 p-1 rounded-xl self-start md:self-auto shadow-xs border border-slate-200">
+          {(['All', 'Pre-Primary', 'Primary', 'Secondary'] as const).map((sec) => (
+            <button
+              key={sec}
+              id={`section-btn-${sec.toLowerCase().replace(/\s+/g, '-')}`}
+              onClick={() => setSelectedSection(sec)}
+              className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                selectedSection === sec
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {sec}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Dynamic Session Statistics Dashboard */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div className="space-y-0.5">
+            <h3 className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+              <School className="w-4.5 h-4.5 text-blue-600" />
+              Independent Session Status Reports
+            </h3>
+            <p className="text-[11.5px] text-slate-400">View real-time, isolated metrics for each of your school's configured time sessions.</p>
+          </div>
+
+          {/* Session Selector Tabs */}
+          <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs border border-slate-200 w-fit">
+            {activeSessions.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => setFocusedSessionId(s.id)}
+                className={`py-1.5 px-3 font-semibold rounded-md transition-all cursor-pointer ${
+                  focusedSessionId === s.id
+                    ? 'bg-white text-blue-700 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {s.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Side-by-side active sessions visual board */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {activeSessions.map((s) => {
+            const stats = getSessionStats(s);
+            const isFocused = s.id === focusedSessionId;
+            return (
+              <div 
+                key={s.id} 
+                onClick={() => setFocusedSessionId(s.id)}
+                className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between h-[115px] ${
+                  isFocused 
+                    ? 'border-blue-500 bg-blue-50/10 shadow-sm' 
+                    : 'border-slate-150 bg-slate-50/30 hover:bg-slate-50/80'
+                }`}
+              >
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-800">{s.name}</h4>
+                    <p className="text-[10px] text-slate-400 font-medium">{s.startTime} – {s.endTime}</p>
+                  </div>
+                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                    isFocused ? 'bg-blue-100 text-blue-800 border border-blue-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
+                  }`}>
+                    {s.id}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-4 gap-1 text-center pt-2 border-t border-slate-100 mt-2">
+                  <div>
+                    <span className="block text-[10px] text-slate-400 font-semibold uppercase">Present</span>
+                    <span className="text-xs font-bold text-emerald-600">{stats.present}/{stats.total}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-slate-400 font-semibold uppercase">Absent</span>
+                    <span className="text-xs font-bold text-rose-600">{stats.absent}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-slate-400 font-semibold uppercase">Proxy</span>
+                    <span className="text-xs font-bold text-blue-600">{stats.assigned}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-slate-400 font-semibold uppercase">Pending</span>
+                    <span className="text-xs font-bold text-amber-500">{stats.pending}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Highlighted detail box of the focused session */}
+        {focusedStats && focusedSession && (
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row items-center justify-between gap-4 text-xs">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
+                <Activity className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5">
+                <p className="font-bold text-slate-800">Focused Session Status: <strong className="text-blue-600 font-bold">{focusedSession.name}</strong></p>
+                <p className="text-slate-400 text-[11px] font-semibold">
+                  Today, this session has {focusedStats.absent} absences. {focusedStats.accepted} proxies accepted out of {focusedStats.assigned} assigned.
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => onNavigate('sessions')}
+              className="text-xs font-bold text-indigo-600 hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              Configure Session timings & settings <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Grid of Key Statistics */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Stat 1: Total Teachers / Attendance */}
+        <div id="stat-teachers-card" className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+          <div className="p-3 bg-blue-50 rounded-xl text-blue-600">
+            <Users className="w-6 h-6" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Attendance</p>
+            <h3 className="text-xl font-bold text-slate-800 mt-0.5">
+              {teachersPresent}/{totalTeachers}
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {totalTeachers > 0 ? Math.round((teachersPresent / totalTeachers) * 100) : 0}% present today
+              {halfDayTeachers > 0 && ` (${halfDayTeachers} half-day)`}
+            </p>
+          </div>
+        </div>
+
+        {/* Stat 2: Teacher Absences */}
+        <div id="stat-absent-card" className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+          <div className={`p-3 rounded-xl ${teachersAbsent > 0 ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-400'}`}>
+            <XCircle className="w-6 h-6" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Absent Teachers</p>
+            <h3 className="text-xl font-bold text-slate-800 mt-0.5">{teachersAbsent}</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {teachersAbsent > 0 ? 'Substitute required' : 'Full attendance today'}
+            </p>
+          </div>
+        </div>
+
+        {/* Stat 3: Classes Waiting */}
+        <div id="stat-waiting-card" className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+          <div className={`p-3 rounded-xl ${waitingClassesCount > 0 ? 'bg-amber-50 text-amber-600 animate-pulse' : 'bg-slate-50 text-slate-400'}`}>
+            {waitingClassesCount > 0 ? <AlertTriangle className="w-6 h-6" /> : <CheckCircle className="w-6 h-6" />}
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Stranded Periods</p>
+            <h3 className="text-xl font-bold text-slate-800 mt-0.5">{waitingClassesCount}</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {waitingClassesCount > 0 ? 'Requires substitute' : 'All classes covered'}
+            </p>
+          </div>
+        </div>
+
+        {/* Stat 4: Active Proxies */}
+        <div id="stat-proxies-card" className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+          <div className="p-3 bg-blue-50 rounded-xl text-blue-600">
+            <Zap className="w-6 h-6" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Active Proxies</p>
+            <h3 className="text-xl font-bold text-slate-800 mt-0.5">
+              {acceptedProxiesCount}/{activeProxiesCount}
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {activeProxiesCount - acceptedProxiesCount} pending acceptance
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Auxiliary quick insights */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white border border-slate-200 p-4 rounded-xl flex items-center justify-between shadow-xs">
+          <div className="flex items-center space-x-3">
+            <Clock className="w-5 h-5 text-blue-600" />
+            <div>
+              <p className="text-xs font-semibold text-slate-800">Substitute Resource Pool</p>
+              <p className="text-xs text-slate-500 mt-0.5">{totalFreePeriodsToday} teacher-periods free today</p>
+            </div>
+          </div>
+          <button 
+            id="view-timetable-quick"
+            onClick={() => onNavigate('timetable')}
+            className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1 cursor-pointer"
+          >
+            Check <ArrowRight className="w-3 h-3" />
+          </button>
+        </div>
+
+        <div className="bg-white border border-slate-200 p-4 rounded-xl flex items-center justify-between shadow-xs">
+          <div className="flex items-center space-x-3">
+            <Layers className="w-5 h-5 text-indigo-600" />
+            <div>
+              <p className="text-xs font-semibold text-slate-800">Auto Substitute Allocator</p>
+              <p className="text-xs text-slate-500 mt-0.5">Proxy algorithm status: Ready</p>
+            </div>
+          </div>
+          <button 
+            id="run-proxy-quick"
+            onClick={() => onNavigate('proxy')}
+            className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1 cursor-pointer"
+          >
+            Open Engine <ArrowRight className="w-3 h-3" />
+          </button>
+        </div>
+
+        <div className="bg-white border border-slate-200 p-4 rounded-xl flex items-center justify-between shadow-xs">
+          <div className="flex items-center space-x-3">
+            <Bell className="w-5 h-5 text-amber-500" />
+            <div>
+              <p className="text-xs font-semibold text-slate-800">Absence Workflows</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {teachersAbsent} absent. Auto-substitute active.
+              </p>
+            </div>
+          </div>
+          <button 
+            id="manage-leaves-quick"
+            onClick={() => onNavigate('leaves')}
+            className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1 cursor-pointer"
+          >
+            View Leaves <ArrowRight className="w-3 h-3" />
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content Layout */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        
+        {/* Today's Full Schedule Subscriptions (Left 2 columns) */}
+        <div id="today-schedule-container" className="bg-white rounded-2xl border border-slate-200 p-6 xl:col-span-2 shadow-sm">
+          <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
+            <div className="flex items-center space-x-2">
+              <Calendar className="w-5 h-5 text-slate-500" />
+              <h3 className="font-semibold text-slate-800 text-base">Today's Class Schedule & Covers</h3>
+            </div>
+            <span className="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-semibold">
+              {todaySchedule.length} total periods
+            </span>
+          </div>
+
+          <div className="overflow-y-auto max-h-[480px] pr-2 space-y-3">
+            {todaySchedule.length === 0 ? (
+              <div className="text-center py-12 text-slate-400">
+                <Calendar className="w-12 h-12 mx-auto mb-3 stroke-1" />
+                <p className="text-sm font-medium">No scheduled classes found for {dayOfWeek}</p>
+                <p className="text-xs mt-1 text-slate-400">Change the active day or add timetables.</p>
+              </div>
+            ) : (
+              todaySchedule.map((item, idx) => {
+                let statusBadge = '';
+                if (item.status === 'Scheduled') {
+                  statusBadge = 'bg-slate-50 text-slate-500 border border-slate-250';
+                } else if (item.status === 'Substitute Assigned') {
+                  statusBadge = 'bg-blue-50 text-blue-700 border border-blue-100';
+                } else if (item.status === 'Completed') {
+                  statusBadge = 'bg-emerald-50 text-emerald-700 border border-emerald-100';
+                } else {
+                  statusBadge = 'bg-red-50 text-red-700 border border-red-100 animate-pulse';
+                }
+
+                return (
+                  <div 
+                    key={idx} 
+                    className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-colors ${
+                      item.status === 'Waiting' 
+                        ? 'border-red-150 bg-red-50/10' 
+                        : 'border-slate-150 hover:bg-slate-50/50'
+                    }`}
+                  >
+                    <div className="flex items-start space-x-3.5">
+                      {/* Period Badge */}
+                      <div className="flex flex-col items-center justify-center w-11 h-11 bg-slate-50 border border-slate-200 rounded-lg shrink-0">
+                        <span className="text-xs text-slate-400 font-semibold uppercase">P-{item.period}</span>
+                        <span className="text-[10px] text-slate-500 font-semibold">
+                          {item.period === 5 ? 'LUNCH' : `P${item.period}`}
+                        </span>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-semibold text-slate-800 text-sm">Class {item.className}</h4>
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-sm bg-slate-100 text-slate-500">
+                            {item.section}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-medium">
+                            {item.time}
+                          </span>
+                        </div>
+                        <p className="text-xs font-semibold text-blue-600 mt-0.5">{item.subject}</p>
+                        <p className="text-xs text-slate-400 mt-1">
+                          Primary: <span className="font-medium text-slate-600">{item.originalTeacher}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Cover Status / Substitute */}
+                    <div className="sm:text-right flex sm:flex-col justify-between sm:justify-center items-center sm:items-end border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100">
+                      <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${statusBadge}`}>
+                        {item.status === 'Waiting' ? '⚠️ SUB REQUIRED' : item.status.toUpperCase()}
+                      </span>
+                      
+                      {item.substituteTeacher && (
+                        <p className="text-xs text-slate-500 mt-1.5">
+                          Cover: <span className="font-bold text-blue-600">{item.substituteTeacher}</span>
+                        </p>
+                      )}
+
+                      {!item.substituteTeacher && item.status === 'Waiting' && (
+                        <button
+                          id={`allocate-btn-p${item.period}-${item.className}`}
+                          onClick={() => onNavigate('proxy')}
+                          className="text-xs font-bold text-red-600 hover:underline mt-1 flex items-center gap-0.5 cursor-pointer"
+                        >
+                          Assign Substitute →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Recent Notifications & Alerts (Right column) */}
+        <div id="dashboard-notifications-container" className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col">
+          <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4 shrink-0">
+            <div className="flex items-center space-x-2">
+              <Bell className="w-5 h-5 text-slate-500" />
+              <h3 className="font-semibold text-slate-800 text-base">System Audit & Notification Logs</h3>
+            </div>
+          </div>
+
+          <div className="overflow-y-auto max-h-[480px] space-y-4 pr-1 flex-1">
+            {notifications.length === 0 ? (
+              <p className="text-center py-12 text-slate-400 text-sm">No recent notifications.</p>
+            ) : (
+              notifications.map((notif) => (
+                <div key={notif.id} className="p-3.5 rounded-xl bg-slate-50/50 border border-slate-200 space-y-2">
+                  <div className="flex items-start justify-between">
+                    <span className="text-xs font-semibold text-slate-800">{notif.title}</span>
+                    <span className="text-[10px] text-slate-400 font-medium">{notif.sentAt}</span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">{notif.message}</p>
+                  
+                  {/* Channels pill */}
+                  <div className="flex flex-wrap gap-1 mt-2">
+                    {notif.channels.map((ch, idx) => (
+                      <span 
+                        key={idx} 
+                        className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-sm ${
+                          ch === 'App' ? 'bg-blue-50 text-blue-700' :
+                          ch === 'SMS' ? 'bg-amber-50 text-amber-700' :
+                          ch === 'WhatsApp' ? 'bg-emerald-50 text-emerald-700' :
+                          'bg-purple-50 text-purple-700'
+                        }`}
+                      >
+                        {ch}
+                      </span>
+                    ))}
+                    <span className="text-[9px] text-emerald-600 font-semibold ml-auto flex items-center gap-0.5">
+                      ● Sent Successfully
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}

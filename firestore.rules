@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper to fetch user document profile
+    function getUserProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Secure user account mappings
+    match /users/{uid} {
+      allow read, write: if isAuthenticated() && (request.auth.uid == uid || getUserProfile().role == 'Super Admin');
+    }
+
+    // Multi-tenant School Database Isolation Rules
+    match /schools/{schoolId} {
+      allow read: if isAuthenticated() && (getUserProfile().schoolId == schoolId || getUserProfile().role == 'Super Admin');
+      allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId && getUserProfile().role == 'School Admin' || getUserProfile().role == 'Super Admin');
+
+      // Isolated school sub-collections
+      match /users/{userId} {
+        allow read, write: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+      }
+      
+      match /teachers/{teacherId} {
+        allow read: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+        allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId && (getUserProfile().role == 'School Admin' || getUserProfile().role == 'Super Admin'));
+      }
+
+      match /sessions/{sessionId} {
+        allow read: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+        allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId && (getUserProfile().role == 'School Admin' || getUserProfile().role == 'Super Admin'));
+      }
+
+      match /attendance/{attendanceId} {
+        allow read: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+        allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+      }
+
+      match /leaves/{leaveId} {
+        allow read: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+        allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+      }
+
+      match /proxies/{proxyId} {
+        allow read: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+        allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+      }
+
+      match /notifications/{notificationId} {
+        allow read: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+        allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+      }
+
+      match /settings/{settingsId} {
+        allow read: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
+        allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId && (getUserProfile().role == 'School Admin' || getUserProfile().role == 'Super Admin'));
+      }
+    }
+  }
+}

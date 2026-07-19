@@ -1,0 +1,125 @@
+{
+  "version": "1.0",
+  "collections": {
+    "users": {
+      "description": "Global user accounts for authentication, credentials, and cross-school roles.",
+      "fields": {
+        "uid": { "type": "string", "description": "Unique Firebase Authentication UID." },
+        "name": { "type": "string", "description": "Display name of the user." },
+        "email": { "type": "string", "description": "Login email." },
+        "role": { "type": "string", "description": "System role (School Admin, Teacher, Student, Parent)." },
+        "schoolId": { "type": "string", "description": "ID of the tenant school they belong to." },
+        "teacherId": { "type": "string", "description": "Associated teacher record ID (only if role is Teacher)." }
+      }
+    },
+    "schools": {
+      "description": "Tenant schools containing self-contained, isolated databases.",
+      "fields": {
+        "id": { "type": "string", "description": "Unique school tenant ID." },
+        "name": { "type": "string", "description": "Official name of the institution." },
+        "schoolCode": { "type": "string", "description": "Unique short code for student/parent logins." },
+        "createdAt": { "type": "string", "description": "ISO timestamp of school registration." }
+      },
+      "subcollections": {
+        "teachers": {
+          "description": "Isolated employee directories.",
+          "fields": {
+            "id": { "type": "string", "description": "Employee ID (e.g. EMP101)." },
+            "name": { "type": "string", "description": "Full name." },
+            "email": { "type": "string", "description": "School email." },
+            "department": { "type": "string", "description": "Academic department." },
+            "status": { "type": "string", "description": "Active, On Leave, Suspended, etc." },
+            "section": { "type": "string", "description": "Primary, Secondary, Higher Secondary." },
+            "phone": { "type": "string", "description": "Contact number." },
+            "weeklyLoad": { "type": "number", "description": "Target weekly lessons load." },
+            "currentLoad": { "type": "number", "description": "Current weekly lessons load." },
+            "extraClasses": { "type": "number", "description": "Extra coverages done." },
+            "leaveBalance": { "type": "number", "description": "Remaining paid leaves." },
+            "totalTeachingHours": { "type": "number", "description": "Cumulative class hours taught." },
+            "proxyCount": { "type": "number", "description": "Schedules covered for other teachers." },
+            "proxyReceived": { "type": "number", "description": "Schedules other teachers covered for them." },
+            "timetable": { "type": "object", "description": "Weekly period assignments maps." },
+            "sessions": { "type": "array", "description": "Registered Session IDs." }
+          }
+        },
+        "sessions": {
+          "description": "Core periods and classrooms schedules.",
+          "fields": {
+            "id": { "type": "string", "description": "Session ID (e.g. SES001)." },
+            "className": { "type": "string", "description": "Grade / Section (e.g., 10A)." },
+            "subject": { "type": "string", "description": "Subject taught (e.g., Mathematics)." },
+            "period": { "type": "number", "description": "Period slot index (1 to 8)." },
+            "time": { "type": "string", "description": "Start and end timing string." },
+            "day": { "type": "string", "description": "Day of week." },
+            "defaultTeacherId": { "type": "string", "description": "Assigned regular teacher ID." }
+          }
+        },
+        "attendance": {
+          "description": "Active daily verification logs of regular teachers checking in.",
+          "fields": {
+            "id": { "type": "string", "description": "Unique logs ID." },
+            "date": { "type": "string", "description": "Date format YYYY-MM-DD." },
+            "sessionId": { "type": "string", "description": "Associated Session ID." },
+            "teacherId": { "type": "string", "description": "Assigned teacher ID." },
+            "status": { "type": "string", "description": "Present, Absent, Late, On Leave." },
+            "updatedAt": { "type": "string", "description": "ISO timestamp." }
+          }
+        },
+        "leaves": {
+          "description": "Leaves application workflow records.",
+          "fields": {
+            "id": { "type": "string", "description": "Unique application ID." },
+            "teacherId": { "type": "string", "description": "Applicant ID." },
+            "teacherName": { "type": "string", "description": "Applicant display name." },
+            "type": { "type": "string", "description": "Casual, Sick, Maternity, Emergency." },
+            "startDate": { "type": "string", "description": "Start date format YYYY-MM-DD." },
+            "endDate": { "type": "string", "description": "End date format YYYY-MM-DD." },
+            "reason": { "type": "string", "description": "Detailed explanation." },
+            "status": { "type": "string", "description": "Pending, Approved, Rejected." },
+            "createdAt": { "type": "string", "description": "Date of request." },
+            "processedBy": { "type": "string", "description": "Admin ID who approved/rejected." }
+          }
+        },
+        "proxies": {
+          "description": "Resolved substitute teacher allocations.",
+          "fields": {
+            "id": { "type": "string", "description": "Unique proxy record ID." },
+            "date": { "type": "string", "description": "Date format YYYY-MM-DD." },
+            "sessionId": { "type": "string", "description": "Reference schedule ID." },
+            "className": { "type": "string", "description": "Target Grade." },
+            "subject": { "type": "string", "description": "Target Subject." },
+            "period": { "type": "number", "description": "Period slot." },
+            "time": { "type": "string", "description": "Timing slot." },
+            "absentTeacherId": { "type": "string", "description": "Regular absent teacher's ID." },
+            "absentTeacherName": { "type": "string", "description": "Regular absent teacher's name." },
+            "proxyTeacherId": { "type": "string", "description": "Assigned substitute teacher's ID." },
+            "proxyTeacherName": { "type": "string", "description": "Assigned substitute teacher's name." },
+            "status": { "type": "string", "description": "Pending, Accepted, Rejected, Completed." },
+            "assignedAt": { "type": "string", "description": "Timestamp." }
+          }
+        },
+        "notifications": {
+          "description": "Announcements, notifications, SMS, email logs.",
+          "fields": {
+            "id": { "type": "string", "description": "Notification ID." },
+            "userId": { "type": "string", "description": "Target user ID or 'admin'." },
+            "title": { "type": "string", "description": "Subject header." },
+            "message": { "type": "string", "description": "Notice description." },
+            "channels": { "type": "array", "description": "App, SMS, Email, WhatsApp." },
+            "sentAt": { "type": "string", "description": "Sent timestamp." },
+            "isRead": { "type": "boolean", "description": "Read flag." }
+          }
+        },
+        "rules": {
+          "description": "Intelligent automated proxy scheduling configuration parameters.",
+          "fields": {
+            "maxDailyProxyPerTeacher": { "type": "number", "description": "Limit of sub classes assigned." },
+            "preferSameDepartment": { "type": "boolean", "description": "True to filter teachers from the same department." },
+            "preferFreePeriods": { "type": "boolean", "description": "True to match teachers with free slots." },
+            "balancingStrategy": { "type": "string", "description": "LeastLoaded, Alternating, Seniority." }
+          }
+        }
+      }
+    }
+  }
+}

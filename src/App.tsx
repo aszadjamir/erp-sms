@@ -1,0 +1,718 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect } from 'react';
+import { 
+  Teacher, 
+  ProxyAssignment, 
+  LeaveRequest, 
+  AppNotification, 
+  SchedulingRule, 
+  Role, 
+  Section,
+  Session,
+  SessionAttendance,
+  SectionMapping,
+  SchoolUser,
+  SchoolInfo
+} from './types';
+import { DEFAULT_SECTION_MAPPING } from './utils/sectionDetector';
+import { 
+  INITIAL_TEACHERS, 
+  INITIAL_LEAVES, 
+  INITIAL_PROXIES, 
+  INITIAL_NOTIFICATIONS, 
+  INITIAL_RULES,
+  INITIAL_SESSIONS
+} from './data/mockData';
+
+// Subcomponents
+import DashboardView from './components/DashboardView';
+import TeacherListView from './components/TeacherListView';
+import TimetableView from './components/TimetableView';
+import ProxyEngineView from './components/ProxyEngineView';
+import LeaveWorkflowView from './components/LeaveWorkflowView';
+import ReportsView from './components/ReportsView';
+import TeacherAppView from './components/TeacherAppView';
+import SessionManagementView from './components/SessionManagementView';
+import DiagnosticModal from './components/DiagnosticModal';
+import LoginScreen from './components/LoginScreen';
+import StudentParentView from './components/StudentParentView';
+
+// Firebase & Multi-Tenant backend API
+import { 
+  subscribeToSchoolData, 
+  saveSchoolData, 
+  deleteSchoolData, 
+  resetSchoolDatabase, 
+  logoutUser,
+  getSchoolInfo
+} from './lib/firebase';
+
+// Icons
+import { 
+  Layers, 
+  Users, 
+  Calendar, 
+  Zap, 
+  FileText, 
+  Settings, 
+  ShieldAlert, 
+  Clock, 
+  Lock, 
+  ShieldCheck,
+  Menu,
+  GraduationCap,
+  Activity,
+  LogOut,
+  Sparkles,
+  School as SchoolIcon,
+  User as UserIcon
+} from 'lucide-react';
+
+export default function App() {
+  // --- AUTHENTICATION STATE ---
+  const [currentUser, setCurrentUser] = useState<SchoolUser | null>(() => {
+    const local = localStorage.getItem('school_logged_user');
+    return local ? JSON.parse(local) : null;
+  });
+
+  const [schoolInfo, setSchoolInfo] = useState<SchoolInfo | null>(null);
+
+  // --- SCHOOL DATABASE STATE ---
+  const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [sessionAttendance, setSessionAttendance] = useState<SessionAttendance[]>([]);
+  const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
+  const [proxies, setProxies] = useState<ProxyAssignment[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [rules, setRules] = useState<SchedulingRule>(INITIAL_RULES);
+  const [sectionMappings, setSectionMappings] = useState<SectionMapping>(() => {
+    const local = localStorage.getItem('school_sub_section_mappings');
+    return local ? JSON.parse(local) : DEFAULT_SECTION_MAPPING;
+  });
+
+  // --- SYSTEM PREFERENCE STATE ---
+  const [activeRole, setActiveRole] = useState<'Admin' | 'Teacher'>('Admin');
+  const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(false);
+  const [adminRoleLevel, setAdminRoleLevel] = useState<Role>('Principal');
+  const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [selectedSection, setSelectedSection] = useState<'All' | Section>('All');
+  
+  // Date & Day simulation
+  const [dateString, setDateString] = useState('2026-07-17'); 
+  const [dayOfWeek, setDayOfWeek] = useState<'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'>('Friday');
+
+  // --- RECONCILE LOGGED USER SESSION & REAL-TIME SYNC ---
+  useEffect(() => {
+    if (currentUser) {
+      localStorage.setItem('school_logged_user', JSON.stringify(currentUser));
+      
+      // Auto routing based on user roles
+      if (currentUser.role === 'Teacher') {
+        setActiveRole('Teacher');
+      } else if (currentUser.role === 'Student' || currentUser.role === 'Parent') {
+        // Handled in view render block
+      } else {
+        setActiveRole('Admin');
+        // Map user role level to local display role
+        setAdminRoleLevel('Principal');
+      }
+
+      // Fetch School details
+      getSchoolInfo(currentUser.schoolId).then(info => {
+        if (info) setSchoolInfo(info);
+      });
+
+      // Launch Real-Time Multi-Tenant Database Listener
+      const unsubscribe = subscribeToSchoolData(currentUser.schoolId, (state) => {
+        setTeachers(state.teachers);
+        setSessions(state.sessions);
+        setSessionAttendance(state.attendance);
+        setLeaves(state.leaves);
+        setProxies(state.proxies);
+        setNotifications(state.notifications);
+        setRules(state.rules || INITIAL_RULES);
+      });
+
+      return () => unsubscribe();
+    } else {
+      localStorage.removeItem('school_logged_user');
+      setSchoolInfo(null);
+    }
+  }, [currentUser]);
+
+  // Sync simulated weekday when dateString changes
+  const handleDateChange = (newDateVal: string) => {
+    setDateString(newDateVal);
+    const dateObj = new Date(newDateVal);
+    const dayIndex = dateObj.getDay();
+    const daysArr: ('Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday')[] = [
+      'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
+    ];
+    
+    let activeDay = daysArr[dayIndex];
+    if (activeDay === 'Sunday') activeDay = 'Monday';
+    setDayOfWeek(activeDay as any);
+  };
+
+  const handleLogout = async () => {
+    await logoutUser();
+    setCurrentUser(null);
+  };
+
+  // --- MULTI-TENANT DATABASE STATE MUTATORS ---
+  const handleAddTeacher = async (newTeacher: Teacher) => {
+    if (!currentUser) return;
+    const mapped = {
+      ...newTeacher,
+      sessions: newTeacher.sessions || (newTeacher.id === 'EMP101' ? ['SES001', 'SES002'] : (newTeacher.section === 'Secondary' ? ['SES002'] : ['SES001']))
+    };
+    await saveSchoolData(currentUser.schoolId, 'teachers', newTeacher.id, mapped);
+  };
+
+  const handleBulkAddTeachers = async (newTeachers: Teacher[]) => {
+    if (!currentUser) return;
+    for (const t of newTeachers) {
+      const mapped = {
+        ...t,
+        sessions: t.sessions || (t.id === 'EMP101' ? ['SES001', 'SES002'] : (t.section === 'Secondary' ? ['SES002'] : ['SES001']))
+      };
+      await saveSchoolData(currentUser.schoolId, 'teachers', t.id, mapped);
+    }
+  };
+
+  const handleUpdateTeacher = async (updatedTeacher: Teacher) => {
+    if (!currentUser) return;
+    await saveSchoolData(currentUser.schoolId, 'teachers', updatedTeacher.id, updatedTeacher);
+  };
+
+  const handleBulkUpdateTeachers = async (updatedList: Teacher[]) => {
+    if (!currentUser) return;
+    for (const t of updatedList) {
+      await saveSchoolData(currentUser.schoolId, 'teachers', t.id, t);
+    }
+  };
+
+  const handleAddProxies = async (newProxies: ProxyAssignment[]) => {
+    if (!currentUser) return;
+    // Save proxy schedules to database
+    for (const p of newProxies) {
+      await saveSchoolData(currentUser.schoolId, 'proxies', p.id, p);
+    }
+
+    // Re-calculate and update teachers load stats
+    for (const t of teachers) {
+      const addedCovers = newProxies.filter(p => p.proxyTeacherId === t.id).length;
+      const addedAbsences = newProxies.filter(p => p.absentTeacherId === t.id).length;
+      if (addedCovers > 0 || addedAbsences > 0) {
+        await saveSchoolData(currentUser.schoolId, 'teachers', t.id, {
+          ...t,
+          proxyCount: t.proxyCount + addedCovers,
+          proxyReceived: t.proxyReceived + addedAbsences,
+        });
+      }
+    }
+  };
+
+  const handleUpdateProxyStatus = async (proxyId: string, status: 'Accepted' | 'Rejected' | 'Completed') => {
+    if (!currentUser) return;
+    const pr = proxies.find(p => p.id === proxyId);
+    if (!pr) return;
+
+    await saveSchoolData(currentUser.schoolId, 'proxies', proxyId, { ...pr, status });
+
+    if (status === 'Accepted') {
+      const t = teachers.find(item => item.id === pr.proxyTeacherId);
+      if (t) {
+        await saveSchoolData(currentUser.schoolId, 'teachers', t.id, {
+          ...t,
+          extraClasses: t.extraClasses + 1,
+          totalTeachingHours: t.totalTeachingHours + 1
+        });
+      }
+    }
+  };
+
+  const handleSendAdminNotification = async (title: string, message: string, channels: ('App' | 'SMS' | 'WhatsApp' | 'Email')[]) => {
+    if (!currentUser) return;
+    const id = `NT${Math.floor(104 + Math.random() * 900)}`;
+    const newNotif: AppNotification = {
+      id,
+      userId: 'admin',
+      title,
+      message,
+      channels,
+      sentAt: new Date().toLocaleDateString('en-US') + ' ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+      isRead: false
+    };
+    await saveSchoolData(currentUser.schoolId, 'notifications', id, newNotif);
+  };
+
+  const handleApproveLeave = async (leaveId: string, approvedBy: string, autoProxies: ProxyAssignment[]) => {
+    if (!currentUser) return;
+    const affectedLeave = leaves.find(l => l.id === leaveId);
+    if (!affectedLeave) return;
+
+    // Approve leave
+    await saveSchoolData(currentUser.schoolId, 'leaves', leaveId, {
+      ...affectedLeave,
+      status: 'Approved',
+      processedBy: approvedBy
+    });
+
+    // Mark teacher on leave in database
+    const t = teachers.find(item => item.id === affectedLeave.teacherId);
+    if (t) {
+      await saveSchoolData(currentUser.schoolId, 'teachers', t.id, {
+        ...t,
+        status: 'On Leave',
+        leaveBalance: Math.max(0, t.leaveBalance - 1)
+      });
+    }
+
+    // Append newly scheduled auto proxies
+    if (autoProxies.length > 0) {
+      await handleAddProxies(autoProxies);
+    }
+  };
+
+  const handleRejectLeave = async (leaveId: string) => {
+    if (!currentUser) return;
+    const affectedLeave = leaves.find(l => l.id === leaveId);
+    if (affectedLeave) {
+      await saveSchoolData(currentUser.schoolId, 'leaves', leaveId, { ...affectedLeave, status: 'Rejected' });
+    }
+  };
+
+  const handleApplyLeave = async (newLeave: LeaveRequest) => {
+    if (!currentUser) return;
+    await saveSchoolData(currentUser.schoolId, 'leaves', newLeave.id, newLeave);
+  };
+
+  const handleResetDatabase = async () => {
+    if (!currentUser) return;
+    if (window.confirm('Are you sure you want to restore default demo school database? Your custom edits will be cleared.')) {
+      await resetSchoolDatabase(currentUser.schoolId);
+      setDateString('2026-07-17');
+      setDayOfWeek('Friday');
+      setActiveTab('dashboard');
+    }
+  };
+
+  // --- WRAPPED SETTERS FOR THE DIAGNOSTIC MODAL WORKFLOWS ---
+  const wrappedSetTeachers = (updater: any) => {
+    if (!currentUser) return;
+    const next = typeof updater === 'function' ? updater(teachers) : updater;
+    const deleted = teachers.filter(t => !next.some((n: any) => n.id === t.id));
+    deleted.forEach(t => deleteSchoolData(currentUser.schoolId, 'teachers', t.id));
+  };
+
+  const wrappedSetSessions = (updater: any) => {
+    if (!currentUser) return;
+    const next = typeof updater === 'function' ? updater(sessions) : updater;
+    const deleted = sessions.filter(s => !next.some((n: any) => n.id === s.id));
+    deleted.forEach(s => deleteSchoolData(currentUser.schoolId, 'sessions', s.id));
+  };
+
+  const wrappedSetSessionAttendance = (updater: any) => {
+    if (!currentUser) return;
+    const next = typeof updater === 'function' ? updater(sessionAttendance) : updater;
+    const deleted = sessionAttendance.filter(a => !next.some((n: any) => n.id === a.id));
+    deleted.forEach(a => deleteSchoolData(currentUser.schoolId, 'attendance', a.id));
+  };
+
+  const wrappedSetLeaves = (updater: any) => {
+    if (!currentUser) return;
+    const next = typeof updater === 'function' ? updater(leaves) : updater;
+    const deleted = leaves.filter(l => !next.some((n: any) => n.id === l.id));
+    deleted.forEach(l => deleteSchoolData(currentUser.schoolId, 'leaves', l.id));
+  };
+
+  const wrappedSetProxies = (updater: any) => {
+    if (!currentUser) return;
+    const next = typeof updater === 'function' ? updater(proxies) : updater;
+    const deleted = proxies.filter(p => !next.some((n: any) => n.id === p.id));
+    deleted.forEach(p => deleteSchoolData(currentUser.schoolId, 'proxies', p.id));
+  };
+
+  // --- UNAUTHORIZED / LOGIN SCREEN RENDER ---
+  if (!currentUser) {
+    return <LoginScreen onLoginSuccess={(user) => setCurrentUser(user)} />;
+  }
+
+  // --- STUDENT & PARENT SECURE INTERFACES ---
+  if (currentUser.role === 'Student' || currentUser.role === 'Parent') {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
+        <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-40 shadow-xs">
+          <div className="flex items-center space-x-3">
+            <div className="w-9 h-9 bg-slate-900 rounded-xl flex items-center justify-center text-white shrink-0">
+              <GraduationCap className="w-5.5 h-5.5" />
+            </div>
+            <div>
+              <h1 className="text-sm font-extrabold text-slate-900 tracking-tight">{schoolInfo?.name || 'School Portal'}</h1>
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-mono">CODE: {schoolInfo?.schoolCode || 'TENANT'}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="text-xs font-semibold text-slate-600 hidden sm:inline">Logged in: <strong className="text-slate-900">{currentUser.name}</strong></span>
+            <button 
+              onClick={handleLogout}
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Sign Out
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 p-6 overflow-y-auto">
+          <StudentParentView
+            currentUser={currentUser}
+            schoolName={schoolInfo?.name || 'Your School'}
+            proxies={proxies}
+            notifications={notifications}
+            teachers={teachers}
+            dateString={dateString}
+          />
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
+      
+      {/* GLOBAL HEADER BAR */}
+      <header className="bg-white border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 sticky top-0 z-40 shadow-xs">
+        
+        {/* Brand logo & title */}
+        <div className="flex items-center space-x-3">
+          <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0">
+            <GraduationCap className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
+              ERP Substitute Management System
+            </h1>
+            <p className="text-xs font-semibold text-blue-600 flex items-center gap-1">
+              <SchoolIcon className="w-3 h-3 text-blue-500" /> {schoolInfo?.name || 'School Tenant'}
+            </p>
+          </div>
+        </div>
+
+        {/* Dynamic simulation and role settings */}
+        <div className="flex flex-wrap items-center gap-3">
+          
+          {/* Simulation Time Machine Panel */}
+          <div className="flex items-center bg-slate-50 p-1.5 rounded-xl border border-slate-200 text-xs">
+            <span className="font-bold text-slate-400 uppercase tracking-wider px-2 shrink-0">Date Simulation:</span>
+            <input
+              id="global-sim-date"
+              type="date"
+              value={dateString}
+              onChange={(e) => handleDateChange(e.target.value)}
+              className="bg-white border border-slate-200 rounded-md py-1 px-2 font-semibold text-slate-700 focus:outline-none"
+            />
+            <span className="font-bold text-blue-700 bg-blue-50 border border-blue-100 rounded-md px-2.5 py-1 ml-2 shrink-0">
+              {dayOfWeek.toUpperCase()}
+            </span>
+          </div>
+
+          {/* Perspective Role Toggle (Locked if the actual logged-in user is a Teacher) */}
+          <div className="flex bg-slate-100 p-1 rounded-xl shadow-xs shrink-0 text-xs border border-slate-200">
+            {currentUser.role !== 'Teacher' ? (
+              <>
+                <button
+                  id="switch-role-admin"
+                  onClick={() => {
+                    setActiveRole('Admin');
+                    setActiveTab('dashboard');
+                  }}
+                  className={`px-3.5 py-1.5 font-bold rounded-lg transition-all flex items-center gap-1.5 ${
+                    activeRole === 'Admin'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Admin Portal
+                </button>
+                <button
+                  id="switch-role-teacher"
+                  onClick={() => setActiveRole('Teacher')}
+                  className={`px-3.5 py-1.5 font-bold rounded-lg transition-all flex items-center gap-1.5 ${
+                    activeRole === 'Teacher'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  Teacher App
+                </button>
+              </>
+            ) : (
+              <span className="px-3.5 py-1.5 text-slate-600 font-bold flex items-center gap-1">
+                <GraduationCap className="w-3.5 h-3.5" /> Teacher Portal
+              </span>
+            )}
+          </div>
+
+        </div>
+      </header>
+
+      {/* CORE CONTENT LAYOUT */}
+      <div className="flex flex-1 flex-col md:flex-row">
+        
+        {/* SIDEBAR NAVIGATION - ADMIN PORTAL ONLY */}
+        {activeRole === 'Admin' && (
+          <aside className="w-full md:w-64 bg-white border-r border-slate-200 p-5 shrink-0 flex flex-col justify-between md:min-h-[calc(100vh-73px)]">
+            <div className="space-y-6">
+              {/* Profile card of logged admin */}
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex flex-col gap-2 relative">
+                <div className="flex items-center space-x-3">
+                  <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center text-blue-700 shrink-0 font-bold text-xs">
+                    {adminRoleLevel.substring(0, 2).toUpperCase()}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs font-bold text-slate-800">{currentUser.name}</span>
+                    </div>
+                    {/* Super admin role switcher dropdown */}
+                    <select
+                      id="admin-role-select"
+                      value={adminRoleLevel}
+                      onChange={(e) => setAdminRoleLevel(e.target.value as Role)}
+                      className="text-[10px] font-bold text-blue-700 bg-blue-50 border-0 rounded p-0.5 focus:ring-0 cursor-pointer"
+                    >
+                      <option value="Super Admin">Super Admin</option>
+                      <option value="Principal">Principal</option>
+                      <option value="Vice Principal">Vice Principal</option>
+                      <option value="Coordinator">Coordinator</option>
+                      <option value="HR">HR</option>
+                    </select>
+                  </div>
+                </div>
+
+                <button 
+                  onClick={handleLogout}
+                  className="w-full mt-2 py-1.5 text-center text-[10px] bg-white hover:bg-red-50 text-slate-500 hover:text-red-600 border border-slate-200 hover:border-red-150 font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-3xs"
+                >
+                  <LogOut className="w-3 h-3" /> Sign Out
+                </button>
+              </div>
+
+              {/* Sidebar Menu Items */}
+              <nav className="space-y-1">
+                {[
+                  { id: 'dashboard', label: 'Admin Dashboard', icon: Layers },
+                  { id: 'teachers', label: 'Teacher Management', icon: Users },
+                  { id: 'timetable', label: 'Timetable Planner', icon: Calendar },
+                  { id: 'sessions', label: 'Session Management', icon: Clock },
+                  { id: 'proxy', label: 'Proxy Resolver Engine', icon: Zap },
+                  { id: 'leaves', label: 'Leaves Pipeline', icon: ShieldAlert },
+                  { id: 'reports', label: 'Reports & Exports', icon: FileText },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      id={`sidebar-tab-${item.id}`}
+                      onClick={() => setActiveTab(item.id)}
+                      className={`w-full py-2.5 px-4 text-xs font-bold rounded-xl flex items-center space-x-3 transition-all border ${
+                        isActive
+                          ? 'bg-blue-50 text-blue-800 border-blue-100'
+                          : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50 border-transparent'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-700' : 'text-slate-400'}`} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            {/* Quick configuration resets & Diagnostic tools */}
+            <div className="pt-6 border-t border-slate-200 shrink-0 space-y-2">
+              <button
+                id="open-diagnostic-btn"
+                onClick={() => setIsDiagnosticOpen(true)}
+                className="w-full py-2.5 bg-blue-50 hover:bg-blue-100 text-[10px] font-bold text-blue-700 rounded-lg border border-blue-200 hover:border-blue-300 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Activity className="w-3.5 h-3.5 animate-pulse" />
+                ERP Database Diagnostics
+              </button>
+
+              <button
+                id="reset-demo-db-btn"
+                onClick={handleResetDatabase}
+                className="w-full py-2 bg-slate-50 hover:bg-red-50 text-[10px] font-bold text-slate-400 hover:text-red-600 rounded-lg border border-slate-200 hover:border-red-100 transition-colors cursor-pointer"
+              >
+                Reset School Database
+              </button>
+            </div>
+          </aside>
+        )}
+
+        {/* MAIN PANEL CONTENT VIEW */}
+        <main className="flex-1 p-6 overflow-y-auto">
+          {activeRole === 'Teacher' ? (
+            /* TEACHER PORTAL SIMULATOR VIEW */
+            <div className="space-y-4">
+              {currentUser.role === 'School Admin' && (
+                <div className="bg-blue-50 border border-blue-150 p-3 rounded-xl flex items-center justify-between text-xs font-semibold text-blue-700">
+                  <span>Logged in as Admin. Viewing Teacher Portal Simulator perspective.</span>
+                  <button 
+                    onClick={() => setActiveRole('Admin')}
+                    className="px-2.5 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all font-bold cursor-pointer"
+                  >
+                    Back to Admin
+                  </button>
+                </div>
+              )}
+              <TeacherAppView
+                teachers={teachers}
+                proxies={proxies}
+                leaves={leaves}
+                onApplyLeave={handleApplyLeave}
+                onUpdateProxyStatus={handleUpdateProxyStatus}
+                onSendAdminNotification={handleSendAdminNotification}
+                dateString={dateString}
+                loggedInTeacherId={currentUser.role === 'Teacher' ? (currentUser.teacherId || 'EMP101') : undefined}
+              />
+              {currentUser.role === 'Teacher' && (
+                <div className="flex justify-center pt-6">
+                  <button
+                    onClick={handleLogout}
+                    className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-3xs"
+                  >
+                    <LogOut className="w-4 h-4" /> Sign Out from Teacher Account
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* ADMIN VIEW COMPONENT SWAP */
+            <div className="animate-in fade-in duration-200">
+              {activeTab === 'dashboard' && (
+                <DashboardView
+                  teachers={teachers}
+                  proxies={proxies}
+                  notifications={notifications}
+                  selectedSection={selectedSection}
+                  setSelectedSection={setSelectedSection}
+                  onNavigate={(tab) => setActiveTab(tab)}
+                  dayOfWeek={dayOfWeek}
+                  dateString={dateString}
+                  sessions={sessions}
+                  sessionAttendance={sessionAttendance}
+                />
+              )}
+
+              {activeTab === 'teachers' && (
+                <TeacherListView
+                  teachers={teachers}
+                  onAddTeacher={handleAddTeacher}
+                  onUpdateTeacher={handleUpdateTeacher}
+                  selectedSection={selectedSection}
+                  setSelectedSection={setSelectedSection}
+                  dayOfWeek={dayOfWeek}
+                  sessions={sessions}
+                  onBulkAddTeachers={handleBulkAddTeachers}
+                  sectionMappings={sectionMappings}
+                  onUpdateSectionMappings={setSectionMappings}
+                />
+              )}
+
+              {activeTab === 'timetable' && (
+                <TimetableView
+                  teachers={teachers}
+                  onUpdateTeacher={handleUpdateTeacher}
+                  onBulkUpdateTeachers={handleBulkUpdateTeachers}
+                  sessions={sessions}
+                />
+              )}
+
+              {activeTab === 'sessions' && (
+                <SessionManagementView
+                  sessions={sessions}
+                  onUpdateSessions={(updated) => {
+                    updated.forEach(s => saveSchoolData(currentUser.schoolId, 'sessions', s.id, s));
+                  }}
+                  teachers={teachers}
+                  onUpdateTeacher={handleUpdateTeacher}
+                  sessionAttendance={sessionAttendance}
+                  onUpdateAttendance={(updated) => {
+                    updated.forEach(att => saveSchoolData(currentUser.schoolId, 'attendance', att.id, att));
+                  }}
+                  dateString={dateString}
+                />
+              )}
+
+              {activeTab === 'proxy' && (
+                <ProxyEngineView
+                  teachers={teachers}
+                  proxies={proxies}
+                  onAddProxies={handleAddProxies}
+                  onUpdateProxyStatus={handleUpdateProxyStatus}
+                  onSendAdminNotification={handleSendAdminNotification}
+                  rules={rules}
+                  onUpdateRules={async (updatedRules) => {
+                    await saveSchoolData(currentUser.schoolId, 'rules', 'rules', updatedRules);
+                  }}
+                  dayOfWeek={dayOfWeek}
+                  dateString={dateString}
+                  sessions={sessions}
+                />
+              )}
+
+              {activeTab === 'leaves' && (
+                <LeaveWorkflowView
+                  teachers={teachers}
+                  leaves={leaves}
+                  onApproveLeave={handleApproveLeave}
+                  onRejectLeave={handleRejectLeave}
+                  onApplyLeave={handleApplyLeave}
+                  rules={rules}
+                  proxies={proxies}
+                  dayOfWeek={dayOfWeek}
+                  dateString={dateString}
+                />
+              )}
+
+              {activeTab === 'reports' && (
+                <ReportsView
+                  teachers={teachers}
+                  proxies={proxies}
+                  leaves={leaves}
+                  sessions={sessions}
+                />
+              )}
+            </div>
+          )}
+        </main>
+
+      </div>
+
+      {/* DIAGNOSTIC WINDOW MODAL */}
+      <DiagnosticModal
+        isOpen={isDiagnosticOpen}
+        onClose={() => setIsDiagnosticOpen(false)}
+        teachers={teachers}
+        sessions={sessions}
+        sessionAttendance={sessionAttendance}
+        leaves={leaves}
+        proxies={proxies}
+        setTeachers={wrappedSetTeachers}
+        setSessions={wrappedSetSessions}
+        setSessionAttendance={wrappedSetSessionAttendance}
+        setLeaves={wrappedSetLeaves}
+        setProxies={wrappedSetProxies}
+      />
+    </div>
+  );
+}

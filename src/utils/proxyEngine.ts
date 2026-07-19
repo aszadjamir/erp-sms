@@ -1,0 +1,301 @@
+import { Teacher, ProxyAssignment, SchedulingRule, Section, TimetableEntry, Session, TimingSlot } from '../types';
+import { PERIOD_TIMINGS } from '../data/mockData';
+
+export interface UnassignedPeriod {
+  period: number;
+  time: string;
+  className: string;
+  subject: string;
+  section: Section;
+  absentTeacherId: string;
+  absentTeacherName: string;
+  reason: string;
+}
+
+export interface SchedulingResult {
+  assignments: ProxyAssignment[];
+  unassigned: UnassignedPeriod[];
+}
+
+/**
+ * Helper to convert "HH:MM AM/PM" to minutes from midnight
+ */
+function parseTimeToMinutes(timeStr: string): number {
+  if (!timeStr) return 0;
+  const match = timeStr.trim().match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+  if (!match) return 0;
+  let hours = parseInt(match[1]);
+  const minutes = parseInt(match[2]);
+  const ampm = match[3].toUpperCase();
+  if (ampm === 'PM' && hours !== 12) hours += 12;
+  if (ampm === 'AM' && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+}
+
+/**
+ * Helper to check if two time ranges overlap
+ */
+function checkTimeOverlap(start1: string, end1: string, start2: string, end2: string): boolean {
+  const s1 = parseTimeToMinutes(start1);
+  const e1 = parseTimeToMinutes(end1);
+  const s2 = parseTimeToMinutes(start2);
+  const e2 = parseTimeToMinutes(end2);
+  return s1 < e2 && s2 < e1;
+}
+
+/**
+ * Automatically allocates substitute teachers for a list of absent teachers on a given day.
+ */
+export function runSmartProxyEngine(
+  absentTeacherIds: string[],
+  day: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday',
+  dateString: string, // YYYY-MM-DD
+  teachers: Teacher[],
+  rules: SchedulingRule,
+  existingProxies: ProxyAssignment[] = [],
+  sessions: Session[] = []
+): SchedulingResult {
+  const finalAssignments: ProxyAssignment[] = [];
+  const unassignedPeriods: UnassignedPeriod[] = [];
+
+  // 1. Gather all absent teachers' profiles
+  const absentTeachers = teachers.filter(t => absentTeacherIds.includes(t.id));
+  if (absentTeachers.length === 0) {
+    return { assignments: [], unassigned: [] };
+  }
+
+  // Keep track of proxies allocated in this run to avoid double booking
+  // We combine with existingProxies for the same date
+  const activeDateProxies = [...existingProxies.filter(p => p.date === dateString)];
+
+  // Helper to count how many proxies a teacher has on this day
+  const getTeacherDailyProxyCount = (teacherId: string) => {
+    return activeDateProxies.filter(p => p.proxyTeacherId === teacherId && p.status !== 'Rejected').length;
+  };
+
+  // Helper to check if a teacher has a proxy assigned in a specific period on this day
+  const isTeacherBusyWithProxy = (teacherId: string, period: number) => {
+    return activeDateProxies.some(p => p.proxyTeacherId === teacherId && p.period === period && p.status !== 'Rejected');
+  };
+
+  // 2. Loop through each period (1 to 8) to schedule period-by-period
+  for (let period = 1; period <= 8; period++) {
+    // If it's lunch period and rule says avoid, skip scheduling
+    if (rules.avoidLunchPeriod && period === rules.lunchPeriodNumber) {
+      continue;
+    }
+
+    // Find all classes that are stranded in this period because their teacher is absent
+    const strandedClasses: {
+      absentTeacher: Teacher;
+      entry: TimetableEntry;
+    }[] = [];
+
+    absentTeachers.forEach(absentTeacher => {
+      const classEntry = absentTeacher.timetable.find(e => e.day === day && e.period === period);
+      if (classEntry) {
+        // Check if there is already an active non-rejected proxy for this specific absent teacher, class and period
+        const alreadyScheduled = activeDateProxies.some(
+          p => p.absentTeacherId === absentTeacher.id && p.period === period && p.status !== 'Rejected'
+        );
+        if (!alreadyScheduled) {
+          strandedClasses.push({ absentTeacher, entry: classEntry });
+        }
+      }
+    });
+
+    if (strandedClasses.length === 0) {
+      continue;
+    }
+
+    // For each stranded class in this period, find the optimal substitute
+    strandedClasses.forEach(({ absentTeacher, entry: classEntry }) => {
+      const subject = classEntry.subject;
+      const className = classEntry.className;
+      const section = absentTeacher.section; // The division/section of the class
+
+      // Find the associated session
+      let classSession = sessions.find(s => s.id === classEntry.sessionId);
+      if (!classSession) {
+        classSession = sessions.find(s => s.status === 'Active' && s.sections.includes(section));
+      }
+      const classSessionId = classSession?.id || 'SES001';
+
+      // Find timing slot for this period
+      const periodSlot = classSession?.timings.find(t => t.type === 'Period' && t.periodNumber === period);
+      const timeString = periodSlot ? `${periodSlot.startTime} - ${periodSlot.endTime}` : (PERIOD_TIMINGS[period] || '');
+
+      // Find all available candidates for this period
+      const candidates = teachers.filter(candidate => {
+        // Rule: Must not be absent
+        if (absentTeacherIds.includes(candidate.id)) return false;
+        if (candidate.status === 'Absent' || candidate.status === 'On Leave' || candidate.status === 'Emergency Leave' || candidate.status === 'Half Day') return false;
+
+        // Rule: Must be allowed in this session
+        const isSec = candidate.section === 'Secondary' || (candidate.sections && candidate.sections.includes('Secondary'));
+        const allowedSessions = candidate.sessions || (isSec ? ['SES002'] : ['SES001']);
+        if (!allowedSessions.includes(classSessionId)) return false;
+
+        // Rule: Must not have their own class during this period OR at overlapping timings
+        const hasOwnClassOverlap = candidate.timetable.some(ce => {
+          if (ce.day !== day) return false;
+
+          // If we have timing slots, check for precise overlap
+          if (periodSlot && ce.sessionId) {
+            const ceSession = sessions.find(s => s.id === ce.sessionId);
+            if (ceSession) {
+              const ceSlot = ceSession.timings.find(t => t.type === 'Period' && t.periodNumber === ce.period);
+              if (ceSlot) {
+                return checkTimeOverlap(periodSlot.startTime, periodSlot.endTime, ceSlot.startTime, ceSlot.endTime);
+              }
+            }
+          }
+          return ce.period === period;
+        });
+        if (hasOwnClassOverlap) return false;
+
+        // Rule: Must not be already assigned a proxy in this exact period OR at an overlapping timing slot
+        const hasProxyOverlap = activeDateProxies.some(pa => {
+          if (pa.proxyTeacherId !== candidate.id || pa.status === 'Rejected') return false;
+
+          if (periodSlot && pa.sessionId) {
+            const paSession = sessions.find(s => s.id === pa.sessionId);
+            if (paSession) {
+              const paSlot = paSession.timings.find(t => t.type === 'Period' && t.periodNumber === pa.period);
+              if (paSlot) {
+                return checkTimeOverlap(periodSlot.startTime, periodSlot.endTime, paSlot.startTime, paSlot.endTime);
+              }
+            }
+          }
+          return pa.period === period;
+        });
+        if (hasProxyOverlap) return false;
+
+        // Rule: Must not exceed daily limit of proxies for this session or rules
+        const dailyCount = getTeacherDailyProxyCount(candidate.id);
+        const maxLimit = classSession ? classSession.maxProxyLimit : rules.maxProxiesPerDay;
+        if (dailyCount >= maxLimit) return false;
+
+        // Rule: Section constraint
+        if (rules.avoidOutOfSection && !rules.allowCrossSectionFallback) {
+          const hasSectionMatch = candidate.section === section || (candidate.sections && candidate.sections.includes(section));
+          if (!hasSectionMatch) return false;
+        }
+
+        return true;
+      });
+
+      if (candidates.length === 0) {
+        unassignedPeriods.push({
+          period,
+          time: timeString,
+          className,
+          subject,
+          section,
+          absentTeacherId: absentTeacher.id,
+          absentTeacherName: absentTeacher.name,
+          reason: `No available teachers are free in the ${classSession?.name || 'session'} timing (${timeString}).`,
+        });
+        return;
+      }
+
+      // Rank candidates
+      const rankedCandidates = candidates.map(candidate => {
+        let score = 0; // LOWER score is better priority
+
+        // Priority 1: Section Match
+        const sectionMatch = candidate.section === section || (candidate.sections && candidate.sections.includes(section));
+        if (sectionMatch) {
+          score -= 1000;
+        } else if (rules.avoidOutOfSection) {
+          score += 500; // Penalize cross-section if rules avoid it but allow fallback
+        }
+
+        // Priority 2: Subject Match
+        const subjectMatch = candidate.subjects.includes(subject);
+        if (subjectMatch) {
+          score -= 200;
+        }
+
+        // Priority 3: Department Match
+        const deptMatch = candidate.department === absentTeacher.department;
+        if (deptMatch) {
+          score -= 50;
+        }
+
+        // Priority 4: Load balancing - prefer teachers with fewer proxies (daily + historic)
+        const dailyCount = getTeacherDailyProxyCount(candidate.id);
+        const totalProxyCount = (candidate.proxyCount || 0) + dailyCount;
+        score += totalProxyCount * 10;
+
+        // Priority 5: Load balancing - prefer teachers with lower weekly/teaching hours
+        score += ((candidate.totalTeachingHours || 0) / 100);
+
+        return { candidate, score, subjectMatch, deptMatch, sectionMatch };
+      }).sort((a, b) => a.score - b.score);
+
+      const bestChoice = rankedCandidates[0];
+
+      if (bestChoice) {
+        const substitute = bestChoice.candidate;
+        
+        // Generate proxy assignment
+        const newProxy: ProxyAssignment = {
+          id: `PRX${Math.floor(100000 + Math.random() * 900000)}`,
+          date: dateString,
+          period,
+          time: timeString,
+          absentTeacherId: absentTeacher.id,
+          absentTeacherName: absentTeacher.name,
+          proxyTeacherId: substitute.id,
+          proxyTeacherName: substitute.name,
+          className,
+          subject,
+          status: 'Assigned',
+          section,
+          method: 'Auto',
+          sessionId: classSessionId,
+          notified: {
+            app: true,
+            sms: false,
+            whatsapp: false,
+            email: true,
+          }
+        };
+
+        finalAssignments.push(newProxy);
+        activeDateProxies.push(newProxy); // Add to local tracker to affect subsequent period evaluations
+      } else {
+        unassignedPeriods.push({
+          period,
+          time: timeString,
+          className,
+          subject,
+          section,
+          absentTeacherId: absentTeacher.id,
+          absentTeacherName: absentTeacher.name,
+          reason: 'All potential candidates exceed workloads or scheduling rules.',
+        });
+      }
+    });
+  }
+
+  return {
+    assignments: finalAssignments,
+    unassigned: unassignedPeriods,
+  };
+}
+
+/**
+ * Checks for a specific teacher what proxy classes they have been assigned.
+ */
+export function getProxiesForTeacher(teacherId: string, proxies: ProxyAssignment[]): ProxyAssignment[] {
+  return proxies.filter(p => p.proxyTeacherId === teacherId);
+}
+
+/**
+ * Checks for a specific teacher what classes they are missing that have been proxied.
+ */
+export function getMissingClassesForTeacher(teacherId: string, proxies: ProxyAssignment[]): ProxyAssignment[] {
+  return proxies.filter(p => p.absentTeacherId === teacherId);
+}
