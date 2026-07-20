@@ -13,7 +13,7 @@ import {
 import { 
   getFirestore, 
   doc, 
-  setDoc, 
+  setDoc as firestoreSetDoc, 
   getDoc, 
   collection, 
   getDocs, 
@@ -23,6 +23,29 @@ import {
   deleteDoc,
   Firestore
 } from 'firebase/firestore';
+
+const cleanUndefined = (obj: any): any => {
+  if (obj === undefined) return null;
+  if (obj === null || typeof obj !== 'object') return obj;
+  
+  if (Array.isArray(obj)) {
+    return obj.map(item => cleanUndefined(item));
+  }
+  
+  const cleaned: any = {};
+  Object.keys(obj).forEach(key => {
+    const value = obj[key];
+    if (value !== undefined) {
+      cleaned[key] = cleanUndefined(value);
+    }
+  });
+  return cleaned;
+};
+
+const setDoc = (ref: any, data: any, options?: any) => {
+  const cleaned = cleanUndefined(data);
+  return options ? firestoreSetDoc(ref, cleaned, options) : firestoreSetDoc(ref, cleaned);
+};
 import { SchoolUser, SchoolInfo, UserRole, Teacher, Session, SessionAttendance, LeaveRequest, ProxyAssignment, AppNotification, SchedulingRule, SectionMapping } from '../types';
 
 // Load default mock data when creating a school
