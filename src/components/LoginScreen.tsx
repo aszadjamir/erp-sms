@@ -46,6 +46,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   const [signupName, setSignupName] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
   const [signupMobile, setSignupMobile] = useState('');
+  const [signupMobileTouched, setSignupMobileTouched] = useState(false);
   const [signupPassword, setSignupPassword] = useState('');
   const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
   const [signupRole, setSignupRole] = useState<'Administrator' | 'Teacher' | 'Substitute Teacher' | 'Parent'>('Teacher');
@@ -61,6 +62,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   const [schoolCity, setSchoolCity] = useState('');
   const [schoolContactEmail, setSchoolContactEmail] = useState('');
   const [schoolPhone, setSchoolPhone] = useState('');
+  const [schoolPhoneTouched, setSchoolPhoneTouched] = useState(false);
   const [newSchoolCode, setNewSchoolCode] = useState(''); // Short code (e.g. OAKRIDGE)
 
   // Onboarding temp state for admin accounts
@@ -169,9 +171,16 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       return;
     }
 
-    // Password validation rule (Min 8 characters)
-    if (signupPassword.length < 8) {
-      setError('Password must be at least 8 characters long.');
+    // Mobile number validation rule (exactly 10 digits)
+    if (signupMobile.length !== 10) {
+      setSignupMobileTouched(true);
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    // Password validation rules (uppercase, lowercase, special, and min length)
+    if (!isPasswordValid) {
+      setError('Password does not meet the safety requirements. It must contain at least 8 characters, one uppercase letter, one lowercase letter, and one special character.');
       return;
     }
 
@@ -182,9 +191,17 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     }
 
     // If joining an existing school, verify school code is supplied
-    if (signupRole !== 'Administrator' && !signupSchoolCode) {
-      setError(`Please specify a School Code to register as a ${signupRole}.`);
-      return;
+    if (signupRole !== 'Administrator') {
+      if (!signupSchoolCode) {
+        setError(`Please specify a School Code to register as a ${signupRole}.`);
+        return;
+      }
+      // Check if school is valid
+      const school = await findSchoolByCode(signupSchoolCode);
+      if (!school) {
+        setError("Invalid School Code. Please check with your administrator");
+        return;
+      }
     }
 
     setLoading(true);
@@ -248,6 +265,12 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
     if (newSchoolCode.trim().length < 3) {
       setError('School unique code must be at least 3 characters.');
+      return;
+    }
+
+    if (schoolPhone.length !== 10) {
+      setSchoolPhoneTouched(true);
+      setError('Please enter a valid 10-digit school phone number.');
       return;
     }
 
@@ -324,8 +347,43 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     setError(null);
   };
 
-  const isPasswordShort = signupPassword.length > 0 && signupPassword.length < 8;
+  const hasUpper = /[A-Z]/.test(signupPassword);
+  const hasLower = /[a-z]/.test(signupPassword);
+  const hasSpecial = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(signupPassword);
+  const hasMinLength = signupPassword.length >= 8;
+
+  const isPasswordValid = hasUpper && hasLower && hasSpecial && hasMinLength;
+  const isPasswordShort = signupPassword.length > 0 && !hasMinLength;
   const isConfirmPasswordMismatched = signupConfirmPassword.length > 0 && signupConfirmPassword !== signupPassword;
+
+  // Real-time strength calculator
+  let metCriteriaCount = 0;
+  if (signupPassword.length > 0) {
+    if (hasMinLength) metCriteriaCount++;
+    if (hasUpper) metCriteriaCount++;
+    if (hasLower) metCriteriaCount++;
+    if (hasSpecial) metCriteriaCount++;
+  }
+
+  let strengthLabel = '';
+  let strengthColorClass = '';
+  let meterWidthClass = '';
+
+  if (signupPassword.length > 0) {
+    if (metCriteriaCount <= 2) {
+      strengthLabel = 'Weak';
+      strengthColorClass = 'text-red-600';
+      meterWidthClass = 'w-1/3 bg-red-500';
+    } else if (metCriteriaCount === 3) {
+      strengthLabel = 'Medium';
+      strengthColorClass = 'text-amber-500';
+      meterWidthClass = 'w-2/3 bg-amber-500';
+    } else if (metCriteriaCount === 4) {
+      strengthLabel = 'Strong';
+      strengthColorClass = 'text-emerald-600';
+      meterWidthClass = 'w-full bg-emerald-500';
+    }
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 relative overflow-y-auto">
@@ -543,18 +601,32 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 {/* Mobile Number & School Code */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-[10px] uppercase font-black tracking-wider text-slate-500 block mb-1.5">Mobile Number (Mobile)</label>
+                    <label className="text-[10px] uppercase font-black tracking-wider text-slate-500 block mb-1.5">Mobile Number (10 Digits)</label>
                     <div className="relative">
                       <Phone className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
                       <input
                         type="tel"
                         required
-                        placeholder="+91 98765 43210"
+                        placeholder="9876543210"
                         value={signupMobile}
-                        onChange={e => setSignupMobile(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 bg-slate-50/50 hover:bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        onChange={e => {
+                          const numeric = e.target.value.replace(/[^0-9]/g, '').slice(0, 10);
+                          setSignupMobile(numeric);
+                        }}
+                        onBlur={() => setSignupMobileTouched(true)}
+                        className={`w-full pl-10 pr-4 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 ${
+                          signupMobileTouched && signupMobile.length !== 10
+                            ? 'border-red-300 focus:ring-red-500 bg-red-50/10'
+                            : 'border-slate-200 focus:ring-blue-600 bg-slate-50/50'
+                        }`}
                       />
                     </div>
+                    {signupMobileTouched && signupMobile.length !== 10 && (
+                      <p className="text-[11px] text-red-600 font-bold mt-1.5 flex items-center gap-1 leading-tight">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        Please enter a valid 10-digit mobile number
+                      </p>
+                    )}
                   </div>
 
                   {signupRole !== 'Administrator' ? (
@@ -583,8 +655,8 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                         </p>
                       )}
                       {!lookedUpSchoolName && signupSchoolCode.trim().length >= 3 && !lookupLoading && (
-                        <p className="text-[11px] text-amber-600 font-bold mt-1.5 flex items-center gap-1 leading-tight">
-                          <AlertCircle className="w-3.5 h-3.5" /> School code matches no active tenant
+                        <p className="text-[11px] text-red-600 font-bold mt-1.5 flex items-center gap-1 leading-tight">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" /> Invalid School Code. Please check with your administrator
                         </p>
                       )}
                     </div>
@@ -613,7 +685,9 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                         className={`w-full pl-10 pr-10 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 ${
                           isPasswordShort 
                             ? 'border-red-300 focus:ring-red-500 bg-red-50/10' 
-                            : 'border-slate-200 focus:ring-blue-600 bg-slate-50/50'
+                            : isPasswordValid
+                              ? 'border-emerald-300 focus:ring-emerald-500 bg-emerald-50/5'
+                              : 'border-slate-200 focus:ring-blue-600 bg-slate-50/50'
                         }`}
                       />
                       <button
@@ -624,12 +698,58 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                         {showSignupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
-                    {/* Hard constraint password length inline warning alert */}
-                    {isPasswordShort && (
-                      <p className="text-[11px] text-red-600 font-bold mt-1.5 flex items-center gap-1 leading-tight">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        Password must be at least 8 characters long.
-                      </p>
+
+                    {/* Dynamic Password Strength Indicator & Checklist */}
+                    {signupPassword.length > 0 && (
+                      <div className="mt-2 space-y-2 bg-slate-50 border border-slate-100 rounded-xl p-3">
+                        <div className="flex justify-between items-center text-xs font-bold text-slate-600">
+                          <span>Password Strength:</span>
+                          <span className={`uppercase tracking-wider font-extrabold ${strengthColorClass}`}>{strengthLabel}</span>
+                        </div>
+                        {/* Meter Bar */}
+                        <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                          <div className={`h-full transition-all duration-300 ${meterWidthClass}`} />
+                        </div>
+                        
+                        {/* Dynamic Requirements Checklist */}
+                        <div className="pt-1.5 border-t border-slate-200/60 space-y-1">
+                          <p className="text-[9px] uppercase font-black text-slate-400 tracking-wider">Requirements Checklist</p>
+                          <div className="grid grid-cols-1 gap-1 text-[11px] font-semibold">
+                            <span className={`flex items-center gap-1.5 ${hasMinLength ? 'text-emerald-600' : 'text-slate-500'}`}>
+                              {hasMinLength ? (
+                                <Check className="w-3.5 h-3.5 stroke-[3] text-emerald-600" />
+                              ) : (
+                                <span className="w-3.5 h-3.5 rounded-full border border-slate-300 flex items-center justify-center text-[8px] font-black text-slate-400">×</span>
+                              )}
+                              At least 8 characters
+                            </span>
+                            <span className={`flex items-center gap-1.5 ${hasUpper ? 'text-emerald-600' : 'text-slate-500'}`}>
+                              {hasUpper ? (
+                                <Check className="w-3.5 h-3.5 stroke-[3] text-emerald-600" />
+                              ) : (
+                                <span className="w-3.5 h-3.5 rounded-full border border-slate-300 flex items-center justify-center text-[8px] font-black text-slate-400">×</span>
+                              )}
+                              One uppercase letter (A-Z)
+                            </span>
+                            <span className={`flex items-center gap-1.5 ${hasLower ? 'text-emerald-600' : 'text-slate-500'}`}>
+                              {hasLower ? (
+                                <Check className="w-3.5 h-3.5 stroke-[3] text-emerald-600" />
+                              ) : (
+                                <span className="w-3.5 h-3.5 rounded-full border border-slate-300 flex items-center justify-center text-[8px] font-black text-slate-400">×</span>
+                              )}
+                              One lowercase letter (a-z)
+                            </span>
+                            <span className={`flex items-center gap-1.5 ${hasSpecial ? 'text-emerald-600' : 'text-slate-500'}`}>
+                              {hasSpecial ? (
+                                <Check className="w-3.5 h-3.5 stroke-[3] text-emerald-600" />
+                              ) : (
+                                <span className="w-3.5 h-3.5 rounded-full border border-slate-300 flex items-center justify-center text-[8px] font-black text-slate-400">×</span>
+                              )}
+                              One special symbol (e.g. @, #, $, %)
+                            </span>
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
 
@@ -669,7 +789,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
                 <button
                   type="submit"
-                  disabled={loading || isPasswordShort || isConfirmPasswordMismatched}
+                  disabled={loading || !isPasswordValid || isConfirmPasswordMismatched || signupMobile.length !== 10}
                   className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black tracking-wider uppercase transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
                 >
                   {loading ? 'Creating account...' : signupRole === 'Administrator' ? 'Register Admin & Proceed &rarr;' : 'Register & Join School Tenant'}
@@ -813,18 +933,32 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                   </div>
 
                   <div>
-                    <label className="text-[10px] uppercase font-black tracking-wider text-slate-500 block mb-1.5">School Phone Number</label>
+                    <label className="text-[10px] uppercase font-black tracking-wider text-slate-500 block mb-1.5">School Phone Number (10 Digits)</label>
                     <div className="relative">
                       <Phone className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
                       <input
                         type="tel"
                         required
-                        placeholder="+91 40 2300 0500"
+                        placeholder="4023000500"
                         value={schoolPhone}
-                        onChange={e => setSchoolPhone(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 bg-slate-50/50 hover:bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        onChange={e => {
+                          const numeric = e.target.value.replace(/[^0-9]/g, '').slice(0, 10);
+                          setSchoolPhone(numeric);
+                        }}
+                        onBlur={() => setSchoolPhoneTouched(true)}
+                        className={`w-full pl-10 pr-4 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 ${
+                          schoolPhoneTouched && schoolPhone.length !== 10
+                            ? 'border-red-300 focus:ring-red-500 bg-red-50/10'
+                            : 'border-slate-200 focus:ring-blue-600 bg-slate-50/50'
+                        }`}
                       />
                     </div>
+                    {schoolPhoneTouched && schoolPhone.length !== 10 && (
+                      <p className="text-[11px] text-red-600 font-bold mt-1.5 flex items-center gap-1 leading-tight">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        Please enter a valid 10-digit mobile number
+                      </p>
+                    )}
                   </div>
                 </div>
 

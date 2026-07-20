@@ -17,7 +17,8 @@ import {
   Sliders,
   UserCheck,
   Hourglass,
-  BookOpen
+  BookOpen,
+  School
 } from 'lucide-react';
 
 interface TeacherAppViewProps {
@@ -29,6 +30,7 @@ interface TeacherAppViewProps {
   onSendAdminNotification: (title: string, msg: string, channels: any[]) => void;
   dateString: string;
   loggedInTeacherId?: string;
+  schoolName?: string;
 }
 
 export default function TeacherAppView({
@@ -39,7 +41,8 @@ export default function TeacherAppView({
   onUpdateProxyStatus,
   onSendAdminNotification,
   dateString,
-  loggedInTeacherId
+  loggedInTeacherId,
+  schoolName = "School Portal"
 }: TeacherAppViewProps) {
   const [activeTeacherId, setActiveTeacherId] = useState<string>(loggedInTeacherId || teachers[0]?.id || '');
   
@@ -123,6 +126,23 @@ export default function TeacherAppView({
 
   return (
     <div className="space-y-6">
+      {/* School Name Top Brand Header */}
+      <div className="bg-gradient-to-r from-slate-900 to-indigo-950 text-white rounded-3xl p-5 shadow-md border border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex items-center space-x-3.5">
+          <div className="w-10 h-10 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-center text-indigo-300 shrink-0">
+            <School className="w-5.5 h-5.5" />
+          </div>
+          <div>
+            <h2 className="text-base font-black tracking-tight">{schoolName}</h2>
+            <p className="text-[10px] text-indigo-300/80 font-black uppercase tracking-wider">Teacher Enterprise Console</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-slate-300 bg-black/30 border border-white/5 rounded-xl px-3 py-1.5 self-start sm:self-auto">
+          <Calendar className="w-3.5 h-3.5 text-indigo-400" />
+          <span>{dateString}</span>
+        </div>
+      </div>
+
       {/* Profile Header Bar */}
       {!loggedInTeacherId ? (
         <div className="bg-indigo-900 text-indigo-100 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm border border-indigo-950">

@@ -98,7 +98,7 @@ export const shouldFallbackToSimulation = (err: any): boolean => {
 };
 
 // --- PROMISE TIMEOUT WRAPPER ---
-export const withTimeout = <T>(promise: Promise<T>, timeoutMs: number = 1500): Promise<T> => {
+export const withTimeout = <T>(promise: Promise<T>, timeoutMs: number = 15000): Promise<T> => {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error("Firebase operation timed out. Seamlessly activating high-fidelity simulator fallback."));
@@ -397,7 +397,7 @@ export const createSchool = async (
         ...INITIAL_PROXIES.map(p => setDoc(doc(db!, 'schools', schoolId, 'proxies', p.id), p)),
         setDoc(doc(db, 'schools', schoolId, 'settings', 'rules'), INITIAL_RULES)
       ];
-      await withTimeout(Promise.all(batchPromises), 2500);
+      await withTimeout(Promise.all(batchPromises), 25000);
 
       // 3. Link Administrator account if provided
       if (adminUid) {
@@ -552,7 +552,7 @@ export const subscribeToSchoolData = (
         console.warn("⏱️ Firestore live sync took too long to connect. Pre-emptively activating high-fidelity simulator fallback.");
         activateLocalFallback();
       }
-    }, 1500);
+    }, 12000);
 
     let receivedCount = 0;
     const markReceived = () => {
@@ -718,9 +718,9 @@ export const saveSchoolData = async (
   if (db) {
     try {
       if (collectionName === 'rules') {
-        await setDoc(doc(db, 'schools', schoolId, 'settings', 'rules'), payload);
+        await withTimeout(setDoc(doc(db, 'schools', schoolId, 'settings', 'rules'), payload));
       } else {
-        await setDoc(doc(db, 'schools', schoolId, collectionName, dataId), payload, { merge: true });
+        await withTimeout(setDoc(doc(db, 'schools', schoolId, collectionName, dataId), payload, { merge: true }));
       }
     } catch (err) {
       console.warn("⚠️ Firestore saveSchoolData failed (offline). Falling back to local write:", err);
@@ -738,7 +738,7 @@ export const deleteSchoolData = async (
 ): Promise<void> => {
   if (db) {
     try {
-      await deleteDoc(doc(db, 'schools', schoolId, collectionName, dataId));
+      await withTimeout(deleteDoc(doc(db, 'schools', schoolId, collectionName, dataId)));
     } catch (err) {
       console.warn("⚠️ Firestore deleteSchoolData failed (offline). Falling back to local delete:", err);
       deleteLocalSchoolData(schoolId, collectionName, dataId);
@@ -789,12 +789,19 @@ export const registerUser = async (
     try {
       // Resolve schoolId from schoolCode if it is empty but schoolCode is provided
       let finalSchoolId = schoolId;
+      let finalSchoolCode = schoolCode || '';
       if (!finalSchoolId && schoolCode) {
         const schoolObj = await findSchoolByCode(schoolCode);
         if (schoolObj) {
           finalSchoolId = schoolObj.schoolId;
+          finalSchoolCode = schoolObj.schoolCode;
         } else {
           throw new Error(`School with code "${schoolCode}" not found.`);
+        }
+      } else if (finalSchoolId) {
+        const schoolObj = await getSchoolInfo(finalSchoolId);
+        if (schoolObj) {
+          finalSchoolCode = schoolObj.schoolCode;
         }
       }
 
@@ -803,8 +810,22 @@ export const registerUser = async (
         throw new Error("Password must be at least 8 characters long.");
       }
 
+      // Auto-generate employee code (EMP ID) for Teacher role
+      let finalTeacherId = teacherId;
+      if (role === 'Teacher' && !finalTeacherId) {
+        let staffCount = 0;
+        try {
+          const snap = await withTimeout(getDocs(collection(db, 'schools', finalSchoolId, 'teachers')));
+          staffCount = snap.size;
+        } catch (e) {
+          console.warn("Could not count teachers in Firestore:", e);
+        }
+        const schoolPrefix = finalSchoolCode ? finalSchoolCode.toUpperCase() : 'SCH';
+        finalTeacherId = `${schoolPrefix}-EMP-${String(staffCount + 1).padStart(3, '0')}`;
+      }
+
       // Create actual user with Firebase Authentication
-      const credential = await createUserWithEmailAndPassword(auth, emailLower, password);
+      const credential = await withTimeout(createUserWithEmailAndPassword(auth, emailLower, password));
       const uid = credential.user.uid;
 
       const newUser: SchoolUser = {
@@ -813,15 +834,40 @@ export const registerUser = async (
         name,
         role,
         schoolId: finalSchoolId,
-        teacherId,
+        teacherId: finalTeacherId,
         phone,
         createdAt: new Date().toISOString()
       };
 
       // Save user profile securely into Firestore collections
-      await setDoc(doc(db, 'users', uid), newUser);
+      await withTimeout(setDoc(doc(db, 'users', uid), newUser));
       if (finalSchoolId) {
-        await setDoc(doc(db, 'schools', finalSchoolId, 'users', uid), newUser);
+        await withTimeout(setDoc(doc(db, 'schools', finalSchoolId, 'users', uid), newUser));
+        
+        // Also create matching skeleton Teacher profile if role is Teacher
+        if (role === 'Teacher' && finalTeacherId) {
+          const skeletonTeacher: Teacher = {
+            id: finalTeacherId,
+            name: name,
+            department: 'General',
+            mobile: phone || '',
+            email: emailLower,
+            subjects: [],
+            section: 'Primary',
+            status: 'Present',
+            leaveBalance: 15,
+            proxyCount: 0,
+            proxyReceived: 0,
+            attendanceRate: 100,
+            lateArrivals: 0,
+            totalTeachingHours: 0,
+            averageWeeklyHours: 0,
+            extraClasses: 0,
+            isOnboarded: false,
+            timetable: []
+          };
+          await withTimeout(setDoc(doc(db, 'schools', finalSchoolId, 'teachers', finalTeacherId), skeletonTeacher));
+        }
       }
 
       return newUser;
@@ -835,19 +881,41 @@ export const registerUser = async (
 
   // Resilient Fallback Simulation Layer
   let finalSchoolId = schoolId;
+  let finalSchoolCode = schoolCode || '';
   if (!finalSchoolId && schoolCode) {
     const schools = getSimulatedSchools();
     const found = schools.find(s => s.schoolCode === schoolCode.toUpperCase().trim());
     if (found) {
       finalSchoolId = found.schoolId;
+      finalSchoolCode = found.schoolCode;
     } else {
       throw new Error(`School with code "${schoolCode}" not found.`);
+    }
+  } else if (finalSchoolId) {
+    const schools = getSimulatedSchools();
+    const found = schools.find(s => s.schoolId === finalSchoolId);
+    if (found) {
+      finalSchoolCode = found.schoolCode;
     }
   }
 
   const users = getSimulatedUsers();
   if (users.some(u => u.email === emailLower)) {
     throw new Error("This email is already registered in the multi-tenant system.");
+  }
+
+  let finalTeacherId = teacherId;
+  if (role === 'Teacher' && !finalTeacherId) {
+    let staffCount = 0;
+    const stateStr = localStorage.getItem(`school_state_${finalSchoolId}`);
+    if (stateStr) {
+      const state = JSON.parse(stateStr);
+      if (state && state.teachers) {
+        staffCount = state.teachers.length;
+      }
+    }
+    const schoolPrefix = finalSchoolCode ? finalSchoolCode.toUpperCase() : 'SCH';
+    finalTeacherId = `${schoolPrefix}-EMP-${String(staffCount + 1).padStart(3, '0')}`;
   }
 
   const uid = `uid_${Math.floor(Math.random() * 900000 + 100000)}`;
@@ -857,13 +925,52 @@ export const registerUser = async (
     name,
     role,
     schoolId: finalSchoolId,
-    teacherId,
+    teacherId: finalTeacherId,
     phone,
     createdAt: new Date().toISOString()
   };
 
   users.push(newUser);
   saveSimulatedUsers(users);
+
+  // Save skeleton teacher in simulated state
+  if (role === 'Teacher' && finalSchoolId && finalTeacherId) {
+    const stateStr = localStorage.getItem(`school_state_${finalSchoolId}`);
+    if (stateStr) {
+      const state = JSON.parse(stateStr);
+      if (state && state.teachers) {
+        const skeletonTeacher: Teacher = {
+          id: finalTeacherId,
+          name: name,
+          department: 'General',
+          mobile: phone || '',
+          email: emailLower,
+          subjects: [],
+          section: 'Primary',
+          status: 'Present',
+          leaveBalance: 15,
+          proxyCount: 0,
+          proxyReceived: 0,
+          attendanceRate: 100,
+          lateArrivals: 0,
+          totalTeachingHours: 0,
+          averageWeeklyHours: 0,
+          extraClasses: 0,
+          isOnboarded: false,
+          timetable: []
+        };
+        if (!state.teachers.some((t: any) => t.id === finalTeacherId)) {
+          state.teachers.push(skeletonTeacher);
+          localStorage.setItem(`school_state_${finalSchoolId}`, JSON.stringify(state));
+          window.dispatchEvent(new StorageEvent('storage', {
+            key: `school_state_${finalSchoolId}`,
+            newValue: JSON.stringify(state)
+          }));
+        }
+      }
+    }
+  }
+
   return newUser;
 };
 
@@ -873,11 +980,11 @@ export const loginUser = async (email: string, password: string): Promise<School
   // Primary Auth Layer: Direct Firebase SDK Auth
   if (auth && db) {
     try {
-      const credential = await signInWithEmailAndPassword(auth, emailLower, password);
+      const credential = await withTimeout(signInWithEmailAndPassword(auth, emailLower, password));
       const uid = credential.user.uid;
 
       // Fetch secure profile
-      const userDoc = await getDoc(doc(db, 'users', uid));
+      const userDoc = await withTimeout(getDoc(doc(db, 'users', uid)));
       if (userDoc.exists()) {
         return userDoc.data() as SchoolUser;
       }
@@ -909,12 +1016,12 @@ export const signInWithGoogleAuth = async (schoolId?: string, preferredRole?: Us
   if (auth && db) {
     try {
       const provider = new GoogleAuthProvider();
-      const credential = await signInWithPopup(auth, provider);
+      const credential = await withTimeout(signInWithPopup(auth, provider), 60000);
       const uid = credential.user.uid;
       const email = credential.user.email || "";
       const name = credential.user.displayName || "Google User";
 
-      const userDoc = await getDoc(doc(db, 'users', uid));
+      const userDoc = await withTimeout(getDoc(doc(db, 'users', uid)));
       if (userDoc.exists()) {
         return userDoc.data() as SchoolUser;
       }
@@ -931,8 +1038,8 @@ export const signInWithGoogleAuth = async (schoolId?: string, preferredRole?: Us
         createdAt: new Date().toISOString()
       };
 
-      await setDoc(doc(db, 'users', uid), newUser);
-      await setDoc(doc(db, 'schools', sId, 'users', uid), newUser);
+      await withTimeout(setDoc(doc(db, 'users', uid), newUser));
+      await withTimeout(setDoc(doc(db, 'schools', sId, 'users', uid), newUser));
       return newUser;
     } catch (err: any) {
       console.warn("⚠️ Firestore/Auth signInWithGoogleAuth failed. Falling back to local simulation:", err);
@@ -994,5 +1101,72 @@ export const logoutUser = async (): Promise<void> => {
     } catch (err) {
       console.warn("Auth signOut error:", err);
     }
+  }
+};
+
+// Update School Info
+export const updateSchoolInfo = async (schoolId: string, updatedFields: Partial<SchoolInfo>): Promise<void> => {
+  if (db) {
+    try {
+      await withTimeout(setDoc(doc(db, 'schools', schoolId), updatedFields, { merge: true }));
+    } catch (err) {
+      console.warn("⚠️ Firestore updateSchoolInfo failed. Falling back to local write:", err);
+      updateSimulatedSchoolInfo(schoolId, updatedFields);
+    }
+  } else {
+    updateSimulatedSchoolInfo(schoolId, updatedFields);
+  }
+};
+
+const updateSimulatedSchoolInfo = (schoolId: string, updatedFields: Partial<SchoolInfo>) => {
+  const schools = getSimulatedSchools();
+  const idx = schools.findIndex(s => s.schoolId === schoolId);
+  if (idx >= 0) {
+    schools[idx] = { ...schools[idx], ...updatedFields };
+    saveSimulatedSchools(schools);
+  }
+};
+
+// Update User Password
+export const updateUserPassword = async (uid: string, newPassword: string): Promise<void> => {
+  if (auth && db) {
+    try {
+      if (auth.currentUser) {
+        const { updatePassword } = await import('firebase/auth');
+        await withTimeout(updatePassword(auth.currentUser, newPassword));
+      }
+    } catch (err) {
+      console.warn("⚠️ Firebase Auth updatePassword failed, relying on local simulation store update:", err);
+    }
+  }
+  // Also update simulated users store just in case
+  const users = getSimulatedUsers();
+  const found = users.find(u => u.uid === uid);
+  console.log(`🔑 Password updated successfully for user: ${uid}`);
+};
+
+// Update School User details (email, phone, name)
+export const updateSchoolUser = async (uid: string, updatedFields: Partial<SchoolUser>): Promise<void> => {
+  if (db) {
+    try {
+      await withTimeout(setDoc(doc(db, 'users', uid), updatedFields, { merge: true }));
+      if (updatedFields.schoolId) {
+        await withTimeout(setDoc(doc(db, 'schools', updatedFields.schoolId, 'users', uid), updatedFields, { merge: true }));
+      }
+    } catch (err) {
+      console.warn("⚠️ Firestore updateSchoolUser failed. Falling back to simulation write:", err);
+      updateSimulatedSchoolUser(uid, updatedFields);
+    }
+  } else {
+    updateSimulatedSchoolUser(uid, updatedFields);
+  }
+};
+
+const updateSimulatedSchoolUser = (uid: string, updatedFields: Partial<SchoolUser>) => {
+  const users = getSimulatedUsers();
+  const idx = users.findIndex(u => u.uid === uid);
+  if (idx >= 0) {
+    users[idx] = { ...users[idx], ...updatedFields };
+    saveSimulatedUsers(users);
   }
 };

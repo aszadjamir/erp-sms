@@ -36,12 +36,14 @@ import ProxyEngineView from './components/ProxyEngineView';
 import LeaveWorkflowView from './components/LeaveWorkflowView';
 import ReportsView from './components/ReportsView';
 import TeacherAppView from './components/TeacherAppView';
+import TeacherOnboardingView from './components/TeacherOnboardingView';
 import SessionManagementView from './components/SessionManagementView';
 import DiagnosticModal from './components/DiagnosticModal';
 import LoginScreen from './components/LoginScreen';
 import StudentParentView from './components/StudentParentView';
 import BillingView from './components/BillingView';
 import SubscriptionGuard from './components/SubscriptionGuard';
+import ProfileView from './components/ProfileView';
 
 // Firebase & Multi-Tenant backend API
 import { 
@@ -610,6 +612,60 @@ export default function App() {
     return <LoginScreen onLoginSuccess={(user) => setCurrentUser(user)} />;
   }
 
+  // If a Teacher is logged in, wait for teachers array to sync first so we can check onboarding state
+  if (currentUser.role === 'Teacher' && teachers.length === 0) {
+    return (
+      <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 font-sans">
+        <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+        <p className="mt-4 text-xs font-black uppercase tracking-widest text-slate-400 animate-pulse">Syncing School Registry...</p>
+      </div>
+    );
+  }
+
+  // Evaluate if onboarding is required for the Teacher
+  const loggedInTeacher = currentUser.role === 'Teacher'
+    ? teachers.find(t => t.id === currentUser.teacherId)
+    : null;
+
+  const needsOnboarding = currentUser.role === 'Teacher' && (
+    !loggedInTeacher || loggedInTeacher.isOnboarded === false
+  );
+
+  if (needsOnboarding) {
+    const skeleton: Teacher = loggedInTeacher || {
+      id: currentUser.teacherId || 'SCH-EMP-001',
+      name: currentUser.name,
+      department: 'General',
+      mobile: currentUser.phone || '',
+      email: currentUser.email,
+      subjects: [],
+      section: 'Primary',
+      status: 'Present',
+      leaveBalance: 15,
+      proxyCount: 0,
+      proxyReceived: 0,
+      attendanceRate: 100,
+      lateArrivals: 0,
+      totalTeachingHours: 0,
+      averageWeeklyHours: 0,
+      extraClasses: 0,
+      isOnboarded: false,
+      timetable: []
+    };
+
+    return (
+      <TeacherOnboardingView
+        currentUser={currentUser}
+        skeletonTeacher={skeleton}
+        sessions={sessions}
+        onSave={async (updatedTeacher) => {
+          await saveSchoolData(currentUser.schoolId, 'teachers', updatedTeacher.id, updatedTeacher);
+        }}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
   // --- STUDENT & PARENT SECURE INTERFACES ---
   if (currentUser.role === 'Student' || currentUser.role === 'Parent') {
     return (
@@ -862,6 +918,7 @@ export default function App() {
                   { id: 'leaves', label: 'Leaves Pipeline', icon: ShieldAlert },
                   { id: 'reports', label: 'Reports & Exports', icon: FileText },
                   { id: 'billing', label: 'Billing & Subscriptions', icon: CreditCard },
+                  { id: 'profile', label: 'School & Admin Profile', icon: UserIcon },
                 ].map((item) => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.id;
@@ -931,6 +988,7 @@ export default function App() {
                 onSendAdminNotification={handleSendAdminNotification}
                 dateString={dateString}
                 loggedInTeacherId={currentUser.role === 'Teacher' ? (currentUser.teacherId || 'EMP101') : undefined}
+                schoolName={schoolInfo?.name || 'School Portal'}
               />
               {currentUser.role === 'Teacher' && (
                 <div className="flex justify-center pt-6">
@@ -1050,6 +1108,15 @@ export default function App() {
                     setSubscriptionStatus(status);
                     localStorage.setItem('school_subscription_status', status);
                   }} 
+                />
+              )}
+
+              {activeTab === 'profile' && (
+                <ProfileView
+                  currentUser={currentUser}
+                  onUpdateCurrentUser={(updated) => {
+                    setCurrentUser(updated);
+                  }}
                 />
               )}
             </div>

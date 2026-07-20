@@ -102,6 +102,12 @@ export interface Teacher {
   extraClasses: number;
   sessions?: string[]; // Allowed/supported Session IDs
   sections?: Section[]; // Multiple section support for teachers
+  isOnboarded?: boolean;
+  academicSession?: string;
+  periodsPerDay?: number;
+  maxDailyCapacity?: number;
+  primarySubject?: string;
+  secondarySubject?: string;
 }
 
 export interface LeaveRequest {
