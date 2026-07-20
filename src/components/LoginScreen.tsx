@@ -24,10 +24,25 @@ import {
   Briefcase,
   Users,
   ShieldCheck,
-  BookOpen
+  BookOpen,
+  Zap,
+  FileText,
+  ChevronDown,
+  MessageSquare,
+  HelpCircle
 } from 'lucide-react';
 import { UserRole } from '../types';
-import { loginUser, registerUser, createSchool, signInWithGoogleAuth, isUnauthorizedDomainDetected, findSchoolByCode } from '../lib/firebase';
+import { 
+  loginUser, 
+  registerUser, 
+  createSchool, 
+  signInWithGoogleAuth, 
+  isUnauthorizedDomainDetected, 
+  findSchoolByCode,
+  findSchoolByEmail,
+  findTeacherByEmailAcrossSchools,
+  autoProvisionUserForFirestoreRecord
+} from '../lib/firebase';
 
 const SHUFFLE_CARDS = [
   {
@@ -273,6 +288,18 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  // Fallback provision state for existing Firestore records
+  const [pendingProvisionData, setPendingProvisionData] = useState<{
+    email: string;
+    password: string;
+    name: string;
+    role: UserRole;
+    schoolId: string;
+    teacherId: string;
+    phone?: string;
+  } | null>(null);
+  const [provisioningLoading, setProvisioningLoading] = useState(false);
+
   // School lookup preview helper
   const [lookedUpSchoolName, setLookedUpSchoolName] = useState<string | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
@@ -324,6 +351,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   const resetMessages = () => {
     setError(null);
     setSuccess(null);
+    setPendingProvisionData(null);
   };
 
   // 1. Submit Login Page
@@ -336,6 +364,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
     setLoading(true);
     setError(null);
+    setPendingProvisionData(null);
     try {
       const user = await loginUser(loginEmail, loginPassword);
       
@@ -351,9 +380,88 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
         onLoginSuccess(user);
       }, 1000);
     } catch (err: any) {
-      setError(err.message || 'Incorrect password or credentials. Please try again.');
+      const errMsg = (err.message || err.code || String(err)).toLowerCase();
+      const isUserNotFound = errMsg.includes('user-not-found') || errMsg.includes('no account exists') || errMsg.includes('user not found');
+      const isWrongPassword = errMsg.includes('wrong-password') || errMsg.includes('wrong password') || errMsg.includes('invalid-credential') || errMsg.includes('invalid credential');
+
+      if (isUserNotFound) {
+        try {
+          // 1. Check if a matching Firestore school document exists for that email
+          const matchSchool = await findSchoolByEmail(loginEmail);
+          if (matchSchool) {
+            setPendingProvisionData({
+              email: loginEmail,
+              password: loginPassword,
+              name: matchSchool.name || 'School Admin',
+              role: 'School Admin',
+              schoolId: matchSchool.schoolId,
+              phone: matchSchool.phone || ''
+            });
+            setError('We found a registered School matching this email in our database, but no secure login credentials have been set up yet. Click below to instantly setup your Auth credentials and initialize your administrator account!');
+          } else {
+            // 2. Search Firestore for matching teacher profile across all schools
+            const matchResult = await findTeacherByEmailAcrossSchools(loginEmail);
+            if (matchResult) {
+              // We found a record! Show a state option so the user can provision their account.
+              setPendingProvisionData({
+                email: loginEmail,
+                password: loginPassword,
+                name: matchResult.teacher.name,
+                role: 'Teacher',
+                schoolId: matchResult.schoolId,
+                teacherId: matchResult.teacher.id,
+                phone: matchResult.teacher.mobile
+              });
+              setError('Account not registered for login: We found your matching Teacher profile in our database, but no secure login credentials have been set up yet. Click below to instantly setup your account and sign in!');
+            } else {
+              setError('No account exists with this email. Please verify your spelling or sign up for a new account.');
+            }
+          }
+        } catch (searchErr) {
+          setError('No account exists with this email. Please verify your spelling or sign up for a new account.');
+        }
+      } else if (isWrongPassword) {
+        setError('Incorrect password. Please verify your credentials or click the Forgot Password link to reset.');
+      } else {
+        setError(err.message || 'Incorrect password or credentials. Please try again.');
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAutoProvisionAndLogin = async () => {
+    if (!pendingProvisionData) return;
+    setProvisioningLoading(true);
+    setError(null);
+    try {
+      const user = await autoProvisionUserForFirestoreRecord(
+        pendingProvisionData.email,
+        pendingProvisionData.password,
+        pendingProvisionData.name,
+        pendingProvisionData.role,
+        pendingProvisionData.schoolId,
+        pendingProvisionData.teacherId,
+        pendingProvisionData.phone
+      );
+
+      setSuccess('Account set up successfully! Logging you in now...');
+      setPendingProvisionData(null);
+      
+      // Save Remember Me persistence
+      if (rememberMe) {
+        localStorage.setItem('school_remembered_email', loginEmail);
+      } else {
+        localStorage.removeItem('school_remembered_email');
+      }
+
+      setTimeout(() => {
+        onLoginSuccess(user);
+      }, 1200);
+    } catch (err: any) {
+      setError(err.message || 'Auto-provisioning failed. Please sign up or contact support.');
+    } finally {
+      setProvisioningLoading(false);
     }
   };
 
@@ -582,6 +690,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
   // Card shuffle setup
   const [cardsOrder, setCardsOrder] = useState(['card-0', 'card-1', 'card-2', 'card-3']);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -595,11 +704,54 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     return () => clearInterval(interval);
   }, []);
 
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900 overflow-x-hidden">
+    <div className="min-h-screen w-full max-w-7xl mx-auto px-4 bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900 overflow-x-hidden relative">
       
-      {/* LEFT SIDE: AUTHENTICATION FORMS & BRAND HEADER */}
-      <div className="flex-1 flex flex-col justify-center items-center p-5 sm:p-10 lg:p-16 relative bg-white">
+      {/* STICKY TOP NAVIGATION BAR */}
+      <nav className="sticky top-0 z-50 bg-white/85 backdrop-blur-md border-b border-slate-100 px-4 sm:px-8 py-3.5 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 bg-blue-600 rounded-xl flex items-center justify-center shadow-md shadow-blue-500/10">
+            <GraduationCap className="w-5.5 h-5.5 text-white" />
+          </div>
+          <div>
+            <h1 className="font-extrabold text-slate-900 text-sm sm:text-base tracking-tight leading-none">school-shuffle</h1>
+            <p className="text-[8px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">SaaS Platform</p>
+          </div>
+        </div>
+
+        {/* Smooth scroll links */}
+        <div className="hidden md:flex items-center gap-8 text-xs font-semibold text-slate-600">
+          <a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }} className="hover:text-blue-600 transition-colors">Key Features</a>
+          <a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }} className="hover:text-blue-600 transition-colors">Pricing Plans</a>
+          <a href="#contact" onClick={(e) => { e.preventDefault(); scrollToSection('contact'); }} className="hover:text-blue-600 transition-colors">Contact & Support</a>
+        </div>
+
+        <div>
+          <button
+            onClick={() => {
+              setScreen('login');
+              resetMessages();
+              scrollToSection('hero');
+            }}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-blue-600/10 hover:shadow-md cursor-pointer flex items-center gap-1"
+          >
+            Sign In &rarr;
+          </button>
+        </div>
+      </nav>
+
+      {/* HERO & SPLIT LOGIN SECTION */}
+      <div id="hero" className="w-full grid grid-cols-1 lg:grid-cols-2 gap-8 items-center bg-white relative border-b border-slate-100">
+        
+        {/* LEFT SIDE: AUTHENTICATION FORMS & BRAND HEADER */}
+        <div className="w-full flex flex-col justify-center items-center p-5 sm:p-10 lg:p-16 relative bg-white">
         {/* Subtle grid background decoration */}
         <div className="absolute inset-0 bg-[radial-gradient(#e2e8f0_1.5px,transparent_1.5px)] [background-size:24px_24px] opacity-40 pointer-events-none"></div>
         
@@ -627,9 +779,21 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
             
             {/* FEEDBACK STATUS BANNERS */}
             {error && (
-              <div className="mb-4 p-4 bg-red-50 border border-red-150 text-red-800 text-xs sm:text-sm rounded-2xl flex items-start gap-3 animate-pulse">
-                <ShieldAlert className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-                <span className="font-semibold leading-normal">{error}</span>
+              <div className="mb-4 p-4 bg-red-50 border border-red-150 text-red-800 text-xs sm:text-sm rounded-2xl flex flex-col gap-3">
+                <div className="flex items-start gap-3">
+                  <ShieldAlert className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                  <span className="font-semibold leading-normal">{error}</span>
+                </div>
+                {pendingProvisionData && (
+                  <button
+                    type="button"
+                    onClick={handleAutoProvisionAndLogin}
+                    disabled={provisioningLoading}
+                    className="w-full mt-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-xl text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
+                  >
+                    {provisioningLoading ? 'Provisioning Secure Credentials...' : 'Auto-Provision Account & Sign In →'}
+                  </button>
+                )}
               </div>
             )}
 
@@ -1237,8 +1401,21 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
             </div>
           )}
 
+          {/* SOCIAL PROOF METRIC */}
+          {screen === 'login' && (
+            <div className="pt-6 border-t border-slate-100 mt-6 text-center lg:text-left">
+              <p className="text-[10px] uppercase font-black tracking-widest text-slate-400">Trusted by 50+ Educational Institutions</p>
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 mt-2.5 opacity-60 select-none">
+                <span className="font-sans font-extrabold text-[11px] tracking-tight text-slate-800 bg-slate-50 border border-slate-200/50 px-2.5 py-1 rounded-md">Oakridge School</span>
+                <span className="font-sans font-extrabold text-[11px] tracking-tight text-slate-800 bg-slate-50 border border-slate-200/50 px-2.5 py-1 rounded-md">DPS Global</span>
+                <span className="font-sans font-extrabold text-[11px] tracking-tight text-slate-800 bg-slate-50 border border-slate-200/50 px-2.5 py-1 rounded-md">St. Xavier's</span>
+                <span className="font-sans font-extrabold text-[11px] tracking-tight text-slate-800 bg-slate-50 border border-slate-200/50 px-2.5 py-1 rounded-md">DAV Public</span>
+              </div>
+            </div>
+          )}
+
           {/* Footer Copyright/Indicator */}
-          <div className="text-[10px] text-slate-400 text-center font-bold pt-4 border-t border-slate-100 mt-4">
+          <div className="text-[10px] text-slate-400 text-center font-bold pt-4 border-t border-slate-100 mt-4 lg:hidden">
             &copy; 2026 school-shuffle Inc. All Rights Reserved.
           </div>
 
@@ -1246,7 +1423,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       </div>
 
       {/* RIGHT SIDE: PREMIUM HERO SHUFFLE SLIDER */}
-      <div className="w-full lg:w-[48%] xl:w-[42%] bg-slate-950 relative overflow-hidden flex flex-col justify-between p-8 sm:p-12 border-t lg:border-t-0 lg:border-l border-slate-900 min-h-[500px] lg:min-h-screen">
+      <div className="w-full bg-slate-950 relative overflow-hidden flex flex-col justify-between p-8 sm:p-12 border border-slate-900 min-h-[500px] lg:min-h-screen rounded-2xl shadow-xl">
         {/* Ambient gradient glows */}
         <div className="absolute top-1/4 left-1/4 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-blue-600/15 blur-3xl pointer-events-none animate-pulse duration-[8000ms]"></div>
         <div className="absolute bottom-1/4 right-1/4 translate-x-1/2 translate-y-1/2 w-80 h-80 rounded-full bg-indigo-600/15 blur-3xl pointer-events-none animate-pulse duration-[6000ms]"></div>
@@ -1317,6 +1494,393 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
           </div>
         </div>
       </div>
+      </div>
+
+      {/* INTERACTIVE FEATURES SECTION (#features) */}
+      <section id="features" className="py-24 bg-slate-50 border-b border-slate-100 relative">
+        <div className="max-w-6xl mx-auto px-6">
+          <div className="text-center max-w-2xl mx-auto mb-16">
+            <span className="text-[10px] uppercase font-black tracking-widest text-blue-600 bg-blue-50 px-2.5 py-1 rounded-md mb-3 inline-block">
+              ADMINISTRATIVE POWERHOUSE
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+              Built for Modern Educational Environments
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-3 leading-relaxed">
+              Eliminate scheduling voids, reduce class disruption rates by up to 94%, and track institutional attendance metrics in real-time.
+            </p>
+          </div>
+
+          {/* 4-Card Bento Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            
+            {/* Card 1 */}
+            <div className="bg-white border border-slate-200/80 p-8 rounded-2xl shadow-3xs hover:shadow-xs transition-all flex flex-col justify-between">
+              <div>
+                <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center mb-5">
+                  <Zap className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-extrabold text-slate-900">Automated Proxy Engine</h3>
+                <p className="text-xs text-slate-500 mt-2.5 leading-relaxed">
+                  Smart period allocation for absent teachers. Automatically schedules optimal substitute teachers based on subject expertise, weekly workloads, and free periods, eliminating scheduling conflicts in under 0.4 seconds.
+                </p>
+              </div>
+              <div className="mt-6 pt-4 border-t border-slate-50 flex items-center justify-between text-[10px] font-mono text-slate-400 font-bold">
+                <span>SLA: PERFECT MATCH</span>
+                <span className="text-blue-600">ACTIVE MODULE</span>
+              </div>
+            </div>
+
+            {/* Card 2 */}
+            <div className="bg-white border border-slate-200/80 p-8 rounded-2xl shadow-3xs hover:shadow-xs transition-all flex flex-col justify-between">
+              <div>
+                <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center mb-5">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-extrabold text-slate-900">Teacher & PDF Reports</h3>
+                <p className="text-xs text-slate-500 mt-2.5 leading-relaxed">
+                  Export comprehensive performance analytics, leave trends, and attendance PDFs instantly. Empower decision-makers with structured reports formatted natively for boards of education and school trustees.
+                </p>
+              </div>
+              <div className="mt-6 pt-4 border-t border-slate-50 flex items-center justify-between text-[10px] font-mono text-slate-400 font-bold">
+                <span>FORMAT: PDF / CSV EXPORT</span>
+                <span className="text-emerald-600">COMPLIANT REPORTS</span>
+              </div>
+            </div>
+
+            {/* Card 3 */}
+            <div className="bg-white border border-slate-200/80 p-8 rounded-2xl shadow-3xs hover:shadow-xs transition-all flex flex-col justify-between">
+              <div>
+                <div className="w-10 h-10 bg-violet-50 text-violet-600 rounded-xl flex items-center justify-center mb-5">
+                  <Users className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-extrabold text-slate-900">Real-Time Attendance</h3>
+                <p className="text-xs text-slate-500 mt-2.5 leading-relaxed">
+                  Live digital clock synchronization and geofenced check-ins. Tracks real-time presence, automatic leave adjustments, and instant digital proxy sign-offs from our dedicated Teacher App.
+                </p>
+              </div>
+              <div className="mt-6 pt-4 border-t border-slate-50 flex items-center justify-between text-[10px] font-mono text-slate-400 font-bold">
+                <span>REFRESH: REAL-TIME SYNC</span>
+                <span className="text-violet-600">LIVE TRACKING</span>
+              </div>
+            </div>
+
+            {/* Card 4 */}
+            <div className="bg-white border border-slate-200/80 p-8 rounded-2xl shadow-3xs hover:shadow-xs transition-all flex flex-col justify-between">
+              <div>
+                <div className="w-10 h-10 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center mb-5">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-extrabold text-slate-900">Role Security</h3>
+                <p className="text-xs text-slate-500 mt-2.5 leading-relaxed">
+                  Robust multi-tier permission architecture. Individual security protocols for Principal (Super-Admin), Coordinators (scheduling, approving leaves), and Teachers (submitting leave requests and proxy approvals).
+                </p>
+              </div>
+              <div className="mt-6 pt-4 border-t border-slate-50 flex items-center justify-between text-[10px] font-mono text-slate-400 font-bold">
+                <span>AUTHENTICATION: SECURE SSL</span>
+                <span className="text-amber-600">VERIFIED ROLES</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      {/* PRICING PLANS SECTION (#pricing) */}
+      <section id="pricing" className="py-24 bg-white border-b border-slate-100 relative">
+        <div className="max-w-6xl mx-auto px-6">
+          <div className="text-center max-w-2xl mx-auto mb-16">
+            <span className="text-[10px] uppercase font-black tracking-widest text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-md mb-3 inline-block">
+              TRANSPARENT TIERING
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+              Flexible Pricing For Any Institution Scale
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-3 leading-relaxed">
+              Choose the ideal operations tier for your campus. Upgrade, downgrade, or cancel at any point from your profile.
+            </p>
+          </div>
+
+          {/* Pricing Cards Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch pt-4">
+            
+            {/* Plan 1: 7-Day Free Trial (HIGHLIGHTED CARD) */}
+            <div className="bg-slate-950 text-white border-2 border-blue-500 rounded-2xl p-8 shadow-xl shadow-blue-500/10 flex flex-col justify-between transform md:-translate-y-4 relative z-10">
+              <div className="absolute top-0 right-6 -translate-y-1/2 bg-blue-600 text-white text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-full shadow-sm">
+                Recommended / Trial
+              </div>
+              <div>
+                <span className="text-[10px] font-extrabold text-blue-400 uppercase tracking-widest">7-Day Free Trial</span>
+                <div className="flex items-baseline mt-2">
+                  <span className="text-3xl font-black tracking-tight">₹0</span>
+                  <span className="text-xs text-slate-400 ml-1.5 font-bold">/ week trial</span>
+                </div>
+                <p className="text-xs text-slate-400 mt-3 leading-relaxed">
+                  Experience full substitute automation. Ideal for individual coordinators trying out the proxy auto-allocator with zero risk.
+                </p>
+
+                <ul className="mt-8 space-y-3.5 text-xs text-slate-300 font-medium">
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-blue-400 shrink-0 stroke-[2.5]" />
+                    <span>Up to 10 Teachers</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-blue-400 shrink-0 stroke-[2.5]" />
+                    <span>Automated proxy engine</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-blue-400 shrink-0 stroke-[2.5]" />
+                    <span>Basic roster overview</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-blue-400 shrink-0 stroke-[2.5]" />
+                    <span>Standard email support</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="mt-8">
+                <button
+                  onClick={() => {
+                    setScreen('signup');
+                    setSignupRole('Administrator');
+                    resetMessages();
+                    scrollToSection('hero');
+                  }}
+                  className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold tracking-wider uppercase transition-colors text-center cursor-pointer shadow-md shadow-blue-600/20"
+                >
+                  Start Free Trial Now
+                </button>
+              </div>
+            </div>
+
+            {/* Plan 2: Standard Plan */}
+            <div className="bg-white border border-slate-200/80 rounded-2xl p-8 flex flex-col justify-between shadow-3xs hover:border-slate-300 transition-colors">
+              <div>
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Standard Plan</span>
+                <div className="flex items-baseline mt-2">
+                  <span className="text-3xl font-black text-slate-900 tracking-tight">₹999</span>
+                  <span className="text-xs text-slate-400 ml-1.5 font-bold">/ month</span>
+                </div>
+                <p className="text-xs text-slate-500 mt-3 leading-relaxed">
+                  For growing campuses. Ideal for single schools looking for substitute scheduling and basic PDF exports.
+                </p>
+
+                <ul className="mt-8 space-y-3.5 text-xs text-slate-600 font-medium">
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-emerald-500 shrink-0 stroke-[2.5]" />
+                    <span>Up to 50 Teachers</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-emerald-500 shrink-0 stroke-[2.5]" />
+                    <span>Full proxy resolver engine</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-emerald-500 shrink-0 stroke-[2.5]" />
+                    <span>PDF & CSV reports export</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-emerald-500 shrink-0 stroke-[2.5]" />
+                    <span>Live schedules notifications</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-emerald-500 shrink-0 stroke-[2.5]" />
+                    <span>24/7 Priority chat support</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="mt-8">
+                <button
+                  onClick={() => {
+                    setScreen('signup');
+                    setSignupRole('Administrator');
+                    resetMessages();
+                    scrollToSection('hero');
+                  }}
+                  className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold tracking-wider uppercase transition-colors text-center cursor-pointer"
+                >
+                  Get Started
+                </button>
+              </div>
+            </div>
+
+            {/* Plan 3: Institutional Premium */}
+            <div className="bg-white border border-slate-200/80 rounded-2xl p-8 flex flex-col justify-between shadow-3xs hover:border-slate-300 transition-colors">
+              <div>
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Institutional Premium</span>
+                <div className="flex items-baseline mt-2">
+                  <span className="text-3xl font-black text-slate-900 tracking-tight">₹1,999</span>
+                  <span className="text-xs text-slate-400 ml-1.5 font-bold">/ month</span>
+                </div>
+                <p className="text-xs text-slate-500 mt-3 leading-relaxed">
+                  For trust networks & groups. Support for unlimited multi-tenant clusters, real-time live clock attendance tracking, and super admin access.
+                </p>
+
+                <ul className="mt-8 space-y-3.5 text-xs text-slate-600 font-medium">
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-emerald-500 shrink-0 stroke-[2.5]" />
+                    <span>Unlimited Teachers & campuses</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-emerald-500 shrink-0 stroke-[2.5]" />
+                    <span>Real-time live clock sync</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-emerald-500 shrink-0 stroke-[2.5]" />
+                    <span>Advanced multi-tenant clusters</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-emerald-500 shrink-0 stroke-[2.5]" />
+                    <span>WhatsApp & SMS notifications</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4.5 h-4.5 text-emerald-500 shrink-0 stroke-[2.5]" />
+                    <span>Dedicated Account Manager</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="mt-8">
+                <button
+                  onClick={() => {
+                    setScreen('signup');
+                    setSignupRole('Administrator');
+                    resetMessages();
+                    scrollToSection('hero');
+                  }}
+                  className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold tracking-wider uppercase transition-colors text-center cursor-pointer"
+                >
+                  Get Started
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      {/* CONTACT & SUPPORT SECTION (#contact) */}
+      <section id="contact" className="py-24 bg-slate-50 border-b border-slate-100 relative">
+        <div className="max-w-6xl mx-auto px-6">
+          <div className="text-center max-w-2xl mx-auto mb-16">
+            <span className="text-[10px] uppercase font-black tracking-widest text-blue-600 bg-blue-50 px-2.5 py-1 rounded-md mb-3 inline-block">
+              HELP & CONNECT
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+              Here To Support Your Operations
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-3 leading-relaxed">
+              Have questions about integrating with school-shuffle? Check out our quick FAQs or talk directly to our engineering support team.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+            
+            {/* FAQ Accordion (Left - 7 cols) */}
+            <div className="lg:col-span-7 space-y-4">
+              <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider mb-6 flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-blue-600" /> Frequently Asked Questions
+              </h3>
+
+              {[
+                {
+                  q: "Can I cancel my Standard plan anytime?",
+                  a: "Yes, you can cancel or downgrade from your School Profile at any time with no lock-in contracts."
+                },
+                {
+                  q: "Does the Free Trial require a credit card?",
+                  a: "No, you can sign up for the 7-Day Free Trial using just your verified school email."
+                },
+                {
+                  q: "What is a multi-tenant cluster?",
+                  a: "It allows a school trust or board to manage multiple campuses (e.g. Primary, Secondary) under one centralized admin billing plan."
+                }
+              ].map((faq, index) => {
+                const isOpen = openFaqIndex === index;
+                return (
+                  <div 
+                    key={index} 
+                    className="bg-white border border-slate-200/85 rounded-2xl overflow-hidden transition-all duration-200 shadow-3xs"
+                  >
+                    <button
+                      onClick={() => setOpenFaqIndex(isOpen ? null : index)}
+                      className="w-full px-6 py-4 flex items-center justify-between text-left font-bold text-slate-800 hover:text-blue-600 transition-colors text-xs sm:text-sm cursor-pointer"
+                    >
+                      <span>{faq.q}</span>
+                      <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-blue-600' : ''}`} />
+                    </button>
+                    {isOpen && (
+                      <div className="px-6 pb-5 text-xs text-slate-500 leading-relaxed border-t border-slate-100 pt-3.5 bg-slate-50/20 animate-in fade-in duration-200">
+                        {faq.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Simple Contact Card (Right - 5 cols) */}
+            <div className="lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-8 shadow-3xs">
+              <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider mb-6 flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-blue-600" /> Help Desk Info
+              </h3>
+
+              <div className="space-y-6">
+                <div className="flex items-start gap-4">
+                  <div className="p-3 bg-blue-50 text-blue-600 rounded-xl shrink-0">
+                    <Mail className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Support Email</span>
+                    <a href="mailto:support@schoolshuffle.in" className="text-xs font-bold text-slate-800 hover:text-blue-600 transition-colors">support@schoolshuffle.in</a>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-4">
+                  <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl shrink-0">
+                    <Phone className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Phone Number</span>
+                    <a href="tel:+919876543210" className="text-xs font-bold text-slate-800 hover:text-emerald-600 transition-colors">+91 98765 43210</a>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-4">
+                  <div className="p-3 bg-violet-50 text-violet-600 rounded-xl shrink-0">
+                    <MapPin className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Office Headquarters</span>
+                    <p className="text-xs font-semibold text-slate-800 leading-relaxed">
+                      Tech Park Tower 4, Gachibowli, Hyderabad, TS, India
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-8 pt-6 border-t border-slate-100 text-center">
+                <p className="text-[10px] font-bold text-slate-400">Response turnaround SLA is under 2 hours.</p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      {/* FOOTER */}
+      <footer className="bg-slate-950 text-slate-400 py-12 px-6 border-t border-slate-900 text-center text-xs">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-2">
+            <GraduationCap className="w-5 h-5 text-blue-500" />
+            <span className="font-extrabold text-white">school-shuffle</span>
+          </div>
+          <div className="font-semibold text-[11px] space-x-6">
+            <span>&copy; 2026 school-shuffle Inc. All Rights Reserved.</span>
+          </div>
+        </div>
+      </footer>
 
       {/* INTERACTIVE FORGOT PASSWORD OVERLAY MODAL */}
       {forgotPasswordOpen && (

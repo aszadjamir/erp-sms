@@ -392,7 +392,7 @@ export const createSchool = async (
   adminUid?: string
 ): Promise<SchoolInfo> => {
   const code = schoolCode.toUpperCase().trim();
-  const schoolId = `SCH_${code}_${Math.floor(Math.random() * 9000 + 1000)}`;
+  const schoolId = adminUid || `SCH_${code}_${Math.floor(Math.random() * 9000 + 1000)}`;
 
   const newSchool: SchoolInfo = {
     schoolId,
@@ -473,6 +473,36 @@ export const findSchoolByCode = async (schoolCode: string): Promise<SchoolInfo |
     const found = schools.find(s => s.schoolCode === code);
     return found || null;
   }
+};
+
+// Find school by email
+export const findSchoolByEmail = async (email: string): Promise<SchoolInfo | null> => {
+  const emailLower = email.toLowerCase().trim();
+  if (db) {
+    try {
+      const q = query(collection(db, 'schools'), where('email', '==', emailLower));
+      const snap = await withTimeout(getDocs(q));
+      if (!snap.empty) {
+        return snap.docs[0].data() as SchoolInfo;
+      }
+      
+      // If we don't find it directly with where query, check all schools (just in case fields are not perfectly indexed or mapped)
+      const schoolsSnap = await withTimeout(getDocs(collection(db, 'schools')));
+      for (const sDoc of schoolsSnap.docs) {
+        const s = sDoc.data() as SchoolInfo;
+        if (s.email && s.email.toLowerCase().trim() === emailLower) {
+          return s;
+        }
+      }
+      return null;
+    } catch (err) {
+      console.warn("⚠️ Firestore findSchoolByEmail failed. Falling back to local simulation:", err);
+    }
+  }
+
+  const schools = getSimulatedSchools();
+  const found = schools.find(s => s.email && s.email.toLowerCase().trim() === emailLower);
+  return found || null;
 };
 
 // Get School Details
@@ -997,6 +1027,186 @@ export const registerUser = async (
   return newUser;
 };
 
+export const findTeacherByEmailAcrossSchools = async (
+  email: string
+): Promise<{ teacher: any; schoolId: string } | null> => {
+  const emailLower = email.toLowerCase().trim();
+  if (db) {
+    try {
+      const schoolsSnap = await withTimeout(getDocs(collection(db, 'schools')));
+      for (const schoolDoc of schoolsSnap.docs) {
+        const schoolId = schoolDoc.id;
+        const teachersSnap = await withTimeout(getDocs(collection(db, 'schools', schoolId, 'teachers')));
+        for (const teacherDoc of teachersSnap.docs) {
+          const t = teacherDoc.data();
+          if (t.email && t.email.toLowerCase().trim() === emailLower) {
+            return { teacher: t, schoolId };
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("⚠️ Firestore cross-school search failed:", err);
+    }
+  }
+
+  // Fallback to searching in all simulated school states
+  try {
+    const schools = getSimulatedSchools();
+    for (const s of schools) {
+      const stateStr = localStorage.getItem(`school_state_${s.schoolId}`);
+      if (stateStr) {
+        const state = JSON.parse(stateStr);
+        if (state && state.teachers) {
+          const found = state.teachers.find((t: any) => t.email && t.email.toLowerCase().trim() === emailLower);
+          if (found) {
+            return { teacher: found, schoolId: s.schoolId };
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("⚠️ Simulation cross-school search failed:", err);
+  }
+
+  return null;
+};
+
+export const autoProvisionUserForFirestoreRecord = async (
+  email: string,
+  password: string,
+  name: string,
+  role: UserRole,
+  schoolId: string,
+  teacherId?: string,
+  phone?: string
+): Promise<SchoolUser> => {
+  const emailLower = email.toLowerCase().trim();
+  
+  if (auth && db) {
+    // 1. Create the user in Firebase Auth
+    const credential = await withTimeout(createUserWithEmailAndPassword(auth, emailLower, password));
+    const uid = credential.user.uid;
+    
+    let finalSchoolId = schoolId;
+    if (role === 'School Admin') {
+      finalSchoolId = uid; // Save school at user.uid
+      // Copy existing school document to the new user.uid
+      try {
+        const oldSchoolSnap = await withTimeout(getDoc(doc(db, 'schools', schoolId)));
+        if (oldSchoolSnap.exists()) {
+          const oldSchoolData = oldSchoolSnap.data();
+          const updatedSchool = {
+            ...oldSchoolData,
+            schoolId: uid, // update schoolId to user.uid
+          };
+          await withTimeout(setDoc(doc(db, 'schools', uid), updatedSchool));
+
+          // Seed initial collection tables under the new schoolId
+          const batchPromises = [
+            ...INITIAL_SESSIONS.map(s => setDoc(doc(db!, 'schools', uid, 'sessions', s.id), s)),
+            ...INITIAL_TEACHERS.map(t => setDoc(doc(db!, 'schools', uid, 'teachers', t.id), t)),
+            ...INITIAL_LEAVES.map(l => setDoc(doc(db!, 'schools', uid, 'leaves', l.id), l)),
+            ...INITIAL_PROXIES.map(p => setDoc(doc(db!, 'schools', uid, 'proxies', p.id), p)),
+            setDoc(doc(db, 'schools', uid, 'settings', 'rules'), INITIAL_RULES)
+          ];
+          await withTimeout(Promise.all(batchPromises), 25000);
+        }
+      } catch (err) {
+        console.warn("Could not copy existing school document to the new user.uid:", err);
+      }
+    }
+
+    // 2. Create the User profile in Firestore
+    const newUser: SchoolUser = {
+      uid,
+      email: emailLower,
+      name,
+      role,
+      schoolId: finalSchoolId,
+      teacherId: teacherId || '',
+      phone: phone || '',
+      createdAt: new Date().toISOString()
+    };
+    
+    await withTimeout(setDoc(doc(db, 'users', uid), newUser));
+    await withTimeout(setDoc(doc(db, 'schools', finalSchoolId, 'users', uid), newUser));
+    
+    // 3. Mark the teacher as onboarded/active in the school's teachers subcollection if teacherId is provided
+    if (teacherId) {
+      try {
+        await withTimeout(setDoc(doc(db, 'schools', finalSchoolId, 'teachers', teacherId), { isOnboarded: true }, { merge: true }));
+      } catch (e) {
+        console.warn("Could not mark teacher as onboarded in Firestore:", e);
+      }
+    }
+    
+    return newUser;
+  }
+  
+  // Resilient fallback simulation layer (if offline or not configured)
+  const users = getSimulatedUsers();
+  let found = users.find(u => u.email === emailLower);
+  if (!found) {
+    const uid = `uid_${Math.floor(Math.random() * 900000 + 100000)}`;
+    const finalSchoolId = role === 'School Admin' ? uid : schoolId;
+
+    if (role === 'School Admin') {
+      try {
+        // Create/copy simulated school under the new uid
+        const schools = getSimulatedSchools();
+        const existingSchool = schools.find(s => s.schoolId === schoolId);
+        if (existingSchool) {
+          const copiedSchool = { ...existingSchool, schoolId: uid };
+          schools.push(copiedSchool);
+          saveSimulatedSchools(schools);
+
+          // Copy state in localStorage if exists
+          const oldStateStr = localStorage.getItem(`school_state_${schoolId}`);
+          if (oldStateStr) {
+            localStorage.setItem(`school_state_${uid}`, oldStateStr);
+          }
+        }
+      } catch (e) {
+        console.warn("Simulated school copy failed:", e);
+      }
+    }
+
+    found = {
+      uid,
+      email: emailLower,
+      name: name,
+      role: role,
+      schoolId: finalSchoolId,
+      teacherId: teacherId || '',
+      phone: phone || '',
+      createdAt: new Date().toISOString()
+    };
+    users.push(found);
+    saveSimulatedUsers(users);
+  }
+
+  // Mark onboarded in simulation
+  if (teacherId) {
+    const stateStr = localStorage.getItem(`school_state_${schoolId}`);
+    if (stateStr) {
+      const state = JSON.parse(stateStr);
+      if (state && state.teachers) {
+        const idx = state.teachers.findIndex((t: any) => t.id === teacherId);
+        if (idx !== -1) {
+          state.teachers[idx].isOnboarded = true;
+          localStorage.setItem(`school_state_${schoolId}`, JSON.stringify(state));
+          window.dispatchEvent(new StorageEvent('storage', {
+            key: `school_state_${schoolId}`,
+            newValue: JSON.stringify(state)
+          }));
+        }
+      }
+    }
+  }
+  
+  return found;
+};
+
 export const loginUser = async (email: string, password: string): Promise<SchoolUser> => {
   const emailLower = email.toLowerCase().trim();
 
@@ -1013,7 +1223,109 @@ export const loginUser = async (email: string, password: string): Promise<School
       }
       throw new Error("User record not found in tenant registry.");
     } catch (err: any) {
-      console.warn("⚠️ Firebase loginUser failed, trying simulation fallback if appropriate:", err);
+      console.warn("⚠️ Firebase loginUser failed, checking if we need to auto-provision or fall back:", err);
+      
+      const errMsg = (err.message || err.code || String(err)).toLowerCase();
+      const isUserNotFoundOrInvalid = 
+        err.code === 'auth/user-not-found' || 
+        err.code === 'auth/invalid-credential' ||
+        errMsg.includes('user-not-found') || 
+        errMsg.includes('invalid-credential') ||
+        errMsg.includes('invalid credential') ||
+        errMsg.includes('user not found');
+
+      if (isUserNotFoundOrInvalid) {
+        console.log(`[Login] Caught potential first-time login or unregistered auth credentials for: ${emailLower}. Checking Firestore records...`);
+        
+        // 1. Check if user document already exists in Firestore 'users' collection
+        let existingUser: SchoolUser | null = null;
+        try {
+          const userQ = query(collection(db, 'users'), where('email', '==', emailLower));
+          const userSnap = await withTimeout(getDocs(userQ));
+          if (!userSnap.empty) {
+            existingUser = userSnap.docs[0].data() as SchoolUser;
+          }
+        } catch (e) {
+          console.warn("⚠️ Error checking users collection:", e);
+        }
+
+        // 2. Check if a school exists in Firestore with this email
+        let existingSchool: SchoolInfo | null = null;
+        if (!existingUser) {
+          try {
+            existingSchool = await findSchoolByEmail(emailLower);
+          } catch (e) {
+            console.warn("⚠️ Error checking schools collection:", e);
+          }
+        }
+
+        // 3. Check if a teacher exists in Firestore with this email
+        let existingTeacherMatch: { teacher: any; schoolId: string } | null = null;
+        if (!existingUser && !existingSchool) {
+          try {
+            existingTeacherMatch = await findTeacherByEmailAcrossSchools(emailLower);
+          } catch (e) {
+            console.warn("⚠️ Error checking teachers across schools:", e);
+          }
+        }
+
+        const foundMatch = existingUser || existingSchool || existingTeacherMatch;
+
+        if (foundMatch) {
+          console.log(`[Login] Found corresponding Firestore record for ${emailLower}. Automatically invoking createUserWithEmailAndPassword to register and sign in seamlessly...`);
+          try {
+            // Attempt to create user credentials
+            const createCred = await withTimeout(createUserWithEmailAndPassword(auth, emailLower, password));
+            const newUid = createCred.user.uid;
+            console.log(`[Login] Seamless Firebase Auth account created (UID: ${newUid}). Provisioning database profile...`);
+
+            let provisionedUser: SchoolUser;
+            if (existingUser) {
+              const updatedUser = { ...existingUser, uid: newUid };
+              await withTimeout(setDoc(doc(db, 'users', newUid), updatedUser));
+              await withTimeout(setDoc(doc(db, 'schools', updatedUser.schoolId, 'users', newUid), updatedUser));
+              provisionedUser = updatedUser;
+            } else if (existingSchool) {
+              provisionedUser = await autoProvisionUserForFirestoreRecord(
+                emailLower,
+                password,
+                existingSchool.name || 'School Admin',
+                'School Admin',
+                existingSchool.schoolId,
+                undefined,
+                existingSchool.phone || ''
+              );
+            } else {
+              provisionedUser = await autoProvisionUserForFirestoreRecord(
+                emailLower,
+                password,
+                existingTeacherMatch!.teacher.name,
+                'Teacher',
+                existingTeacherMatch!.schoolId,
+                existingTeacherMatch!.teacher.id,
+                existingTeacherMatch!.teacher.mobile || ''
+              );
+            }
+
+            return provisionedUser;
+          } catch (createErr: any) {
+            const createErrMsg = (createErr.message || createErr.code || String(createErr)).toLowerCase();
+            const isEmailInUse = 
+              createErr.code === 'auth/email-already-in-use' || 
+              createErrMsg.includes('email-already-in-use') ||
+              createErrMsg.includes('already in use') ||
+              createErrMsg.includes('already-exists');
+
+            if (isEmailInUse) {
+              console.warn(`[Login] Email already in use in Firebase Auth. This confirms standard login failed due to an incorrect password.`);
+              throw new Error("Incorrect password (auth/wrong-password). Please verify your credentials.");
+            }
+            console.error("[Login] Failed to auto-provision account in Auth:", createErr);
+            throw createErr;
+          }
+        }
+      }
+
       if (!shouldFallbackToSimulation(err)) {
         throw err;
       }
@@ -1022,11 +1334,45 @@ export const loginUser = async (email: string, password: string): Promise<School
 
   // Resilient Fallback Simulation Layer
   const users = getSimulatedUsers();
-  const found = users.find(u => u.email === emailLower);
+  let found = users.find(u => u.email === emailLower);
   
+  if (!found) {
+    // Check simulated schools or teachers to allow auto-provisioning in offline/simulated mode too
+    const schools = getSimulatedSchools();
+    const foundSimSchool = schools.find(s => s.email && s.email.toLowerCase().trim() === emailLower);
+    
+    if (foundSimSchool) {
+      console.log(`[Login Simulation] Found matching simulated school. Auto-provisioning...`);
+      found = await autoProvisionUserForFirestoreRecord(
+        emailLower,
+        password,
+        foundSimSchool.name || 'School Admin',
+        'School Admin',
+        foundSimSchool.schoolId,
+        undefined,
+        foundSimSchool.phone || ''
+      );
+    } else {
+      const foundSimTeacher = await findTeacherByEmailAcrossSchools(emailLower);
+      if (foundSimTeacher) {
+        console.log(`[Login Simulation] Found matching simulated teacher. Auto-provisioning...`);
+        found = await autoProvisionUserForFirestoreRecord(
+          emailLower,
+          password,
+          foundSimTeacher.teacher.name,
+          'Teacher',
+          foundSimTeacher.schoolId,
+          foundSimTeacher.teacher.id,
+          foundSimTeacher.teacher.mobile || ''
+        );
+      }
+    }
+  }
+
   if (!found) {
     throw new Error("Account with this email does not exist.");
   }
+
   // Simple mock password verification
   if (password.length < 4) {
     throw new Error("Password must be at least 4 characters long.");
