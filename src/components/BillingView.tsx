@@ -59,6 +59,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
   const [showSimulatedModal, setShowSimulatedModal] = useState(false);
   const [simulatedOrderId, setSimulatedOrderId] = useState('');
   const [simulatedAmount, setSimulatedAmount] = useState(199900);
+  const [checkoutIsTrial, setCheckoutIsTrial] = useState(false);
 
   // Store metadata of the active transaction to allow immediate PDF generation
   const [lastTransaction, setLastTransaction] = useState<{
@@ -249,22 +250,30 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
       throw new Error("Invalid checkout response structure: Missing payment reference ID.");
     }
 
+    const isTrialSelected = checkoutIsTrial;
+    const resolvedStatus = isTrialSelected ? 'active_trial' : 'active';
+    const resolvedDays = isTrialSelected ? 7 : 365;
+
     // 1. Instantly write to localStorage to persist user's purchase on client-side
-    localStorage.setItem('school_subscription_status', 'active');
+    localStorage.setItem('school_subscription_status', resolvedStatus);
+    if (isTrialSelected) {
+      localStorage.setItem('school_has_activated_trial', 'true');
+      localStorage.setItem('school_trial_start_date', new Date().toISOString());
+    }
     
     // 2. Invoke parent-level React context/state callback
     if (onSubscriptionActive) {
-      onSubscriptionActive('active');
+      onSubscriptionActive(resolvedStatus);
     }
 
     // 3. Immediately update local components billing Info state
     setBillingInfo({
       success: true,
-      subscription_status: 'active',
+      subscription_status: resolvedStatus,
       razorpay_customer_id: paymentId,
       razorpay_subscription_id: responseOrderId,
       trial_start: new Date().toISOString(),
-      trial_end: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(), // 1 year validity
+      trial_end: new Date(Date.now() + resolvedDays * 24 * 60 * 60 * 1000).toISOString(),
       simulated: false
     });
 
@@ -272,11 +281,12 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     setLastTransaction({
       paymentId: paymentId,
       orderId: responseOrderId,
-      amount: 199900
+      amount: isTrialSelected ? 0 : 199900
     });
 
     // 5. Update the Success Alert message banner with high fidelity detail
-    setSuccessMsg(`Payment Processed Successfully! Payment ID: ${paymentId}. Your institution's premium license has been activated on the browser ledger.`);
+    const planTypeLabel = isTrialSelected ? 'Institutional Free Trial (7 Days)' : "institution's premium license";
+    setSuccessMsg(`Payment Processed Successfully! Payment ID: ${paymentId}. Your ${planTypeLabel} has been activated on the browser ledger.`);
     setActiveTab('status');
   };
 
@@ -330,6 +340,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
 
   // Unified Standard Orders checkout launcher
   const handleLaunchCheckout = async (targetAmount: number, isTrial: boolean) => {
+    setCheckoutIsTrial(isTrial);
     setLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -501,13 +512,27 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     const status = billingInfo?.subscription_status || 'free_trial';
     
     if (status === 'active' || status === 'trialing' || status === 'active_trial') {
-      const daysLeft = billingInfo?.trial_end 
-        ? Math.max(0, Math.ceil((new Date(billingInfo.trial_end).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
-        : 7;
+      const renewalDate = billingInfo?.trial_end 
+        ? new Date(billingInfo.trial_end)
+        : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const currentDate = new Date();
       
-      const nextBilling = billingInfo?.trial_end 
-        ? new Date(billingInfo.trial_end).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-        : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const daysLeft = Math.max(0, Math.ceil((renewalDate.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24)));
+      
+      const nextBilling = renewalDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+      const isTrial = status === 'active_trial' || status === 'trialing';
+
+      if (isTrial) {
+        return {
+          planName: 'Institutional Free Trial Plan',
+          badgeText: `Free Trial active - ${daysLeft} Days Remaining`,
+          badgeColor: 'bg-blue-50 text-blue-800 border-blue-200',
+          nextBillingDate: nextBilling,
+          amount: '₹0 (Trial Phase)',
+          isPremium: true
+        };
+      }
 
       return {
         planName: 'Institutional Premium Plan',
@@ -884,25 +909,25 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
               </div>
               <div className="flex justify-between text-xs">
                 <span className="text-slate-500 font-medium">Product</span>
-                <span className="font-bold text-slate-800">erp-sms Premium Direct License</span>
+                <span className="font-bold text-slate-800">{checkoutIsTrial ? 'erp-sms Institutional Free Trial (7 Days)' : 'erp-sms Premium Direct License'}</span>
               </div>
               <div className="flex justify-between text-xs">
                 <span className="text-slate-500 font-medium">Currency / Rate</span>
-                <span className="font-bold text-slate-800">INR / ₹1,999.00</span>
+                <span className="font-bold text-slate-800">{checkoutIsTrial ? 'INR / ₹0.00 (Trial Phase)' : 'INR / ₹1,999.00'}</span>
               </div>
               <hr className="border-slate-200" />
               <div className="flex justify-between text-xs pt-1">
                 <span className="text-slate-500 font-black">Today's Order Amount</span>
-                <span className="font-black text-slate-900">₹1,999.00</span>
+                <span className="font-black text-slate-900">{checkoutIsTrial ? '₹0.00' : '₹1,999.00'}</span>
               </div>
             </div>
 
             <div className="space-y-2">
               <button
                 onClick={handleSimulatePaymentSuccess}
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
               >
-                Simulate Successful Order Payment
+                {checkoutIsTrial ? 'Simulate Free Trial Activation' : 'Simulate Successful Order Payment'}
               </button>
               <button
                 onClick={() => {

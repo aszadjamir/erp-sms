@@ -684,8 +684,20 @@ export default function App() {
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h1 className="text-sm font-extrabold text-slate-900 tracking-tight">{schoolInfo?.name || 'School Portal'}</h1>
                   {isPremium && (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 uppercase tracking-wide">
-                      <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" /> Premium
+                    <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase tracking-wide border ${
+                      subscriptionStatus === 'active_trial'
+                        ? 'bg-blue-50 text-blue-800 border-blue-200'
+                        : 'bg-amber-100 text-amber-800 border-amber-200'
+                    }`}>
+                      {subscriptionStatus === 'active_trial' ? (
+                        <>
+                          <Clock className="w-2.5 h-2.5 text-blue-500" /> Trial
+                        </>
+                      ) : (
+                        <>
+                          <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" /> Premium
+                        </>
+                      )}
                     </span>
                   )}
                 </div>
@@ -743,9 +755,22 @@ export default function App() {
                 <SchoolIcon className="w-3 h-3 text-blue-500" /> {schoolInfo?.name || 'School Tenant'}
               </p>
               {isPremium && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 shadow-3xs animate-pulse">
-                  <Crown className="w-3 h-3 text-amber-500 fill-amber-500" />
-                  Premium Member
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-3xs animate-pulse ${
+                  subscriptionStatus === 'active_trial'
+                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                    : 'bg-amber-100 text-amber-800 border-amber-200'
+                }`}>
+                  {subscriptionStatus === 'active_trial' ? (
+                    <>
+                      <Clock className="w-3 h-3 text-blue-500" />
+                      Trial Member
+                    </>
+                  ) : (
+                    <>
+                      <Crown className="w-3 h-3 text-amber-500 fill-amber-500" />
+                      Premium Member
+                    </>
+                  )}
                 </span>
               )}
             </div>

@@ -708,9 +708,11 @@ async function startServer() {
         }
       }
 
-      const status = 'active_trial';
+      const isTrialSelected = req.body.isTrial !== false;
+      const status = isTrialSelected ? 'active_trial' : 'active';
       const trialStart = new Date().toISOString();
-      const trialEnd = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      const durationDays = isTrialSelected ? 7 : 365;
+      const trialEnd = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
 
       if (!user) {
         user = {
@@ -925,9 +927,12 @@ async function startServer() {
       if (userId) {
         let user = dbData.users.find(u => u.uid === userId);
         let school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
-        const status = 'active_trial';
+        
+        const isTrialSelected = req.body.isTrial !== false;
+        const status = isTrialSelected ? 'active_trial' : 'active';
         const trialStart = new Date().toISOString();
-        const trialEnd = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+        const durationDays = isTrialSelected ? 7 : 365;
+        const trialEnd = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
 
         if (!user) {
           user = {
