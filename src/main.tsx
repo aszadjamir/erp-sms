@@ -2,6 +2,7 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { inject } from '@vercel/analytics';
 
 // Suppress MetaMask/Extension errors that leak into the iframe console from the browser environment
 if (typeof window !== 'undefined') {
@@ -98,6 +99,9 @@ if (typeof window !== 'undefined') {
     }
   }, true);
 }
+
+// Initialize Vercel Analytics
+inject();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
