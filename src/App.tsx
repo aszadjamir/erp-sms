@@ -337,79 +337,91 @@ export default function App() {
     }).catch(err => console.warn("Background trial start sync warning:", err));
   };
 
+ // ✅ PASTE THIS CLEAN REPLACEMENT:
   const handleSelectPayment = async () => {
     if (!currentUser) return;
-    const localMockOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-    
-    // Check key config
-    const viteKeyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
-    const hasKeys = !!viteKeyId && !viteKeyId.startsWith('rzp_test_simulated') && viteKeyId.length > 5;
 
-    if (!hasKeys) {
-      setGuardSimOrderId(localMockOrderId);
-      setShowGuardSimModal(true);
-      return;
-    }
+    try {
+      const loadScript = () => {
+        return new Promise((resolve) => {
+          if ((window as any).Razorpay) {
+            resolve(true);
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+          script.async = true;
+          script.onload = () => resolve(true);
+          script.onerror = () => resolve(false);
+          document.body.appendChild(script);
+        });
+      };
 
-    // Dynamic Razorpay Loader
-    const loadScript = () => {
-      return new Promise((resolve) => {
-        if ((window as any).Razorpay) {
-          resolve(true);
-          return;
-        }
-        const script = document.createElement('script');
-        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-        script.async = true;
-        script.onload = () => resolve(true);
-        script.onerror = () => resolve(false);
-        document.body.appendChild(script);
-      });
-    };
-
-    const loaded = await loadScript();
-    if (!loaded) {
-      // Fallback to simulation if loader block or offline
-      setGuardSimOrderId(localMockOrderId);
-      setShowGuardSimModal(true);
-      return;
-    }
-
-    const options = {
-      key: viteKeyId,
-      amount: 199900,
-      currency: 'INR',
-      name: 'erp-sms Premium Plan',
-      description: 'Premium Plan One-Time Activation - ₹1,999',
-      image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
-      order_id: localMockOrderId,
-      handler: function (response: any) {
-        setSubscriptionStatus('active');
-        localStorage.setItem('school_subscription_status', 'active');
-        
-        fetch('/api/verify-payment', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: currentUser.uid,
-            schoolId: currentUser.schoolId,
-            razorpay_order_id: response.razorpay_order_id || localMockOrderId,
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_signature: response.razorpay_signature || 'simulated_sig_99'
-          })
-        }).catch(err => console.warn(err));
-      },
-      prefill: {
-        name: currentUser.name || '',
-        email: currentUser.email || ''
-      },
-      theme: {
-        color: '#2563EB'
+      const loaded = await loadScript();
+      if (!loaded) {
+        alert('Failed to load Razorpay SDK. Please check your internet connection.');
+        return;
       }
-    };
 
-    const razorpayObj = new (window as any).Razorpay(options);
-    razorpayObj.open();
+      // Fetch real order from backend API
+      const response = await fetch('/api/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: 199900,
+          currency: 'INR'
+        })
+      });
+
+      const orderData = await response.json();
+
+      if (!response.ok || !orderData.id) {
+        alert('Could not create order: ' + (orderData.error || 'Backend error'));
+        return;
+      }
+
+      const viteKeyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
+
+      const options = {
+        key: viteKeyId,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'erp-sms Premium Plan',
+        description: 'Premium Plan One-Time Activation - ₹1,999',
+        image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
+        order_id: orderData.id, // Real backend order ID
+        handler: function (response: any) {
+          setSubscriptionStatus('active');
+          localStorage.setItem('school_subscription_status', 'active');
+
+          fetch('/api/verify-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userId: currentUser.uid,
+              schoolId: currentUser.schoolId,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature
+            })
+          }).catch(err => console.warn(err));
+        },
+        prefill: {
+          name: currentUser.name || '',
+          email: currentUser.email || ''
+        },
+        theme: {
+          color: '#2563EB'
+        }
+      };
+
+      const razorpayObj = new (window as any).Razorpay(options);
+      razorpayObj.open();
+
+    } catch (error: any) {
+      console.error('Payment initialization error:', error);
+      alert('Payment initialization failed: ' + error.message);
+    }
   };
 
   const handleGuardSimulateSuccess = () => {

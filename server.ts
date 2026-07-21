@@ -846,19 +846,7 @@ async function startServer() {
       const keyId = process.env.RAZORPAY_KEY_ID;
       const keySecret = process.env.RAZORPAY_KEY_SECRET;
       const isSimulatedKey = !keyId || !keySecret || keyId.startsWith('rzp_test_simulated');
-
-      if (isSimulatedKey) {
-        const simulatedOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-        return res.status(200).json({
-          success: true,
-          order_id: simulatedOrderId,
-          amount: amountVal,
-          currency: currency || 'INR',
-          simulated: true,
-          warning: 'Running in high-fidelity sandbox simulation mode.'
-        });
-      }
-
+// 1. Force real Razorpay Order creation
       try {
         const rzp = getRazorpay();
         const order = await rzp.orders.create({
@@ -870,19 +858,15 @@ async function startServer() {
         return res.status(200).json({
           success: true,
           order_id: order.id,
+          id: order.id,
           amount: order.amount,
           currency: order.currency
         });
       } catch (rzpErr: any) {
-        console.log('ℹ️ Native Razorpay Order creation not completed (keys may be invalid or absent). Seamlessly activating sandbox simulator.');
-        const simulatedOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-        return res.status(200).json({
-          success: true,
-          order_id: simulatedOrderId,
-          amount: amountVal,
-          currency: currency || 'INR',
-          simulated: true,
-          warning: 'Seamlessly activated sandbox simulator.'
+        console.error('Razorpay API Error:', rzpErr);
+        return res.status(500).json({
+          success: false,
+          error: rzpErr.message || 'Failed to create order with Razorpay. Check API keys.'
         });
       }
     } catch (err: any) {
@@ -895,22 +879,29 @@ async function startServer() {
   app.post('/api/verify-payment', async (req, res) => {
     try {
       const { razorpay_order_id, razorpay_payment_id, razorpay_signature, userId, schoolId } = req.body;
-      
-      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+
+      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature)
+       {
         return res.status(400).json({ success: false, error: 'Missing required signature verification fields.' });
       }
 
-      const isSimulated = 
-        razorpay_signature === 'simulated_signature_hash_12345' ||
-        razorpay_order_id?.startsWith('order_sim_') ||
-        razorpay_order_id?.startsWith('sub_sim_') ||
-        razorpay_payment_id?.startsWith('pay_sim_');
+      // 1. Ensure Razorpay Secret Key is set on the server
+      const secret = process.env.RAZORPAY_KEY_SECRET;
+      if (!secret) {
+        return res.status(500).json({ success: false, error: 'Razorpay secret key configuration is missing on the server.' });
+      }
 
-      if (!isSimulated) {
-        const secret = process.env.RAZORPAY_KEY_SECRET;
-        if (!secret) {
-          return res.status(500).json({ success: false, error: 'Razorpay secret key configuration is missing on the server.' });
-        }
+      // 2. Verify legitimate HMAC signature from Razorpay
+      const crypto = await import('crypto');
+      const body = razorpay_order_id + '|' + razorpay_payment_id;
+      const expectedSignature = crypto
+        .createHmac('sha256', secret)
+        .update(body.toString())
+        .digest('hex');
+
+      if (expectedSignature !== razorpay_signature) {
+        return res.status(400).json({ success: false, error: 'Invalid payment signature. Verification failed.' });
+      }
 
         const text = `${razorpay_order_id}|${razorpay_payment_id}`;
         const generatedSignature = crypto
