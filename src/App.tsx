@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import { 
   Teacher, 
   ProxyAssignment, 
@@ -1224,6 +1225,7 @@ export default function App() {
         </div>
       </div>
     )}
+    <SpeedInsights />
   </SubscriptionGuard>
   );
 }
