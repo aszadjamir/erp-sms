@@ -292,6 +292,9 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
 
   // Sync / Retrieve subscription and billing details on load
   const fetchBillingStatus = async () => {
+    if (!currentUser || !currentUser.uid) {
+      return;
+    }
     setStatusLoading(true);
     setErrorMsg(null);
     try {
@@ -300,7 +303,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           userId: currentUser.uid, 
-          schoolId: currentUser.schoolId
+          schoolId: currentUser.schoolId || ''
         })
       });
       const data = await response.json();
@@ -336,7 +339,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
 
   useEffect(() => {
     fetchBillingStatus();
-  }, [currentUser.uid, currentUser.schoolId]);
+  }, [currentUser?.uid, currentUser?.schoolId]);
 
   // Unified Standard Orders checkout launcher
   const handleLaunchCheckout = async (targetAmount: number, isTrial: boolean) => {
