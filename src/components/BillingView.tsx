@@ -348,90 +348,37 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     setErrorMsg(null);
     setSuccessMsg(null);
 
-<<<<<<< HEAD
-    try {
-      const res = await fetch('/api/create-order', {
-=======
-    // 1. Generate local fallback mock order ID in case server call fails or keys are not configured
-    const localMockOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-    let orderId = localMockOrderId;
+    let orderId = '';
     let actualAmount = targetAmount;
     let currency = 'INR';
-    let isSimulated = true;
 
     try {
-      // Try to call backend to create real Razorpay Order
-      const response = await fetch('/api/create-order', {
->>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
+      // Call backend to create real Razorpay Order
+      const res = await fetch('/api/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: targetAmount,
           currency: 'INR',
-<<<<<<< HEAD
           receipt: `receipt_${Date.now()}`
         })
       });
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to create order');
-=======
-          receipt: `receipt_${currentUser.schoolId || 'school'}_${Date.now()}`,
-          schoolId: currentUser.schoolId,
-          userId: currentUser.uid
-        })
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.success) {
-          orderId = data.order_id || localMockOrderId;
-          actualAmount = data.amount || targetAmount;
-          currency = data.currency || 'INR';
-          isSimulated = !!data.simulated;
-        }
->>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
+      if (!res.ok) {
+        throw new Error(`Failed to create order: ${res.statusText}`);
       }
-    } catch (err) {
-      console.warn('Backend order generation failed or unreachable. Falling back to frontend mock order generation.', err);
-    }
 
-<<<<<<< HEAD
-      const options = {
-        key: (import.meta as any).env.VITE_RAZORPAY_KEY_ID || '',
-        amount: data.amount,
-        currency: data.currency || 'INR',
-        name: 'Substitute Management System',
-        description: isTrial ? 'Trial Subscription' : 'Subscription Upgrade',
-        order_id: data.order_id,
-        handler: async (response: any) => {
-          try {
-            const verifyRes = await fetch('/api/verify-payment', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature
-=======
-    // Check if the Razorpay client keys are configured
-    const viteKeyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
-    const backendKeyId = billingInfo?.razorpay_key_id;
-    const keyId = viteKeyId || backendKeyId;
-    const hasKeys = !!keyId && !keyId.startsWith('rzp_test_simulated') && keyId.length > 5;
-
-    // If sandbox simulator is active (no keys configured)
-    if (isSimulated || !hasKeys) {
-      setSimulatedOrderId(orderId);
-      setSimulatedAmount(actualAmount);
-      setShowSimulatedModal(true);
+      const data = await res.json();
+      orderId = data.id || data.order_id;
+      actualAmount = data.amount || targetAmount;
+      currency = data.currency || 'INR';
+    } catch (err: any) {
+      console.error('Backend order generation failed:', err);
+      setErrorMsg('Failed to initialize payment order. Please try again.');
       setLoading(false);
       return;
     }
 
-    // Load native Razorpay script for live gateways
     const scriptLoaded = await loadRazorpayScript();
     if (!scriptLoaded) {
       setErrorMsg('Failed to load Razorpay library. Please check your internet connection.');
@@ -439,93 +386,70 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
       return;
     }
 
-    try {
-      // 2. Open standard checkout modal with direct amount & currency mapping instead of Subscriptions API
-      const options = {
-        key: keyId,
-        amount: actualAmount,
-        currency: currency,
-        name: 'erp-sms Premium Plan',
-        description: isTrial 
-          ? 'Premium Plan Activation - ₹1,999 / month (7-Day Trial)' 
-          : 'Premium Plan One-Time Activation - ₹1,999',
-        image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
-        order_id: orderId,
-        handler: function (checkoutResponse: any) {
-          setLoading(true);
-          try {
-            // Securely process Razorpay response on the client side immediately without relying on the backend
-            securelyProcessRazorpayCallback(checkoutResponse, orderId);
+    const keyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || billingInfo?.razorpay_key_id;
 
-            // Asynchronously notify backend server for DB backup/sync, but do not let it block UI success
-            fetch('/api/verify-payment', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                userId: currentUser.uid,
-                schoolId: currentUser.schoolId,
-                razorpay_order_id: checkoutResponse.razorpay_order_id || orderId,
-                razorpay_payment_id: checkoutResponse.razorpay_payment_id,
-                razorpay_signature: checkoutResponse.razorpay_signature || 'simulated_signature_hash_12345'
->>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
-              })
-            }).catch(syncErr => {
-              console.warn("Background server billing ledger sync failed:", syncErr);
-            });
+    const options = {
+      key: keyId,
+      amount: actualAmount,
+      currency: currency || 'INR',
+      name: 'Substitute Management System',
+      description: isTrial ? 'Trial Subscription' : 'Subscription Upgrade',
+      order_id: orderId,
+      handler: async (checkoutResponse: any) => {
+        setLoading(true);
+        try {
+          const verifyRes = await fetch('/api/verify-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userId: currentUser?.uid,
+              schoolId: currentUser?.schoolId,
+              razorpay_order_id: checkoutResponse.razorpay_order_id,
+              razorpay_payment_id: checkoutResponse.razorpay_payment_id,
+              razorpay_signature: checkoutResponse.razorpay_signature
+            })
+          });
 
-<<<<<<< HEAD
-            const verifyData = await verifyRes.json();
-            if (verifyData.success) {
-              setSuccessMsg('Payment verified successfully!');
-              window.location.reload();
-            } else {
-              setErrorMsg(verifyData.error || 'Payment verification failed');
-            }
-          } catch (verifyErr: any) {
-            console.error('Verification error:', verifyErr);
-            setErrorMsg('Payment verification failed');
+          const verifyData = await verifyRes.json();
+          if (verifyData.success) {
+            setSuccessMsg('Payment verified successfully!');
+            window.location.reload();
+          } else {
+            setErrorMsg(verifyData.error || 'Payment verification failed');
           }
-        },
-=======
-          } catch (callbackErr: any) {
-            console.error('Callback error processing transaction:', callbackErr);
-            setErrorMsg(callbackErr?.message || 'Error processing payment response.');
-          } finally {
-            setLoading(false);
-          }
-        },
-        modal: {
-          ondismiss: function () {
-            setLoading(false);
-            setErrorMsg('Payment checkout was canceled by user.');
-          }
-        },
-        prefill: {
-          name: currentUser.name || '',
-          email: currentUser.email || '',
-          contact: currentUser.phone || ''
-        },
->>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
-        theme: {
-          color: '#2563eb'
+        } catch (verifyErr: any) {
+          console.error('Verification error:', verifyErr);
+          setErrorMsg('Payment verification failed');
+        } finally {
+          setLoading(false);
         }
-      };
+      },
+      modal: {
+        ondismiss: function () {
+          setLoading(false);
+          setErrorMsg('Payment checkout was canceled by user.');
+        }
+      },
+      prefill: {
+        name: currentUser?.displayName || currentUser?.name || '',
+        email: currentUser?.email || '',
+        contact: currentUser?.phoneNumber || currentUser?.phone || ''
+      },
+      theme: {
+        color: '#2563eb'
+      }
+    };
 
-<<<<<<< HEAD
-      const rzp = new (window as any).Razorpay(options);
-      rzp.open();
-=======
+    try {
       const razorpayObj = new (window as any).Razorpay(options);
 
       razorpayObj.on('payment.failed', function (response: any) {
         console.error('Payment failed event:', response.error);
-        setErrorMsg(`Payment declined: ${response.error.description || 'Transaction failed.'}`);
+        setErrorMsg(`Payment declined: ${response.error?.description || 'Transaction failed.'}`);
         setLoading(false);
       });
 
       razorpayObj.open();
-
->>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
     } catch (err: any) {
       console.error('Error in standard checkout flow:', err);
       setErrorMsg(err.message || 'Subscription checkout failed to open.');

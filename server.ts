@@ -873,15 +873,7 @@ async function startServer() {
 
   // --- RAZORPAY STANDARD WEB CHECKOUT ENDPOINTS ---
 
-<<<<<<< HEAD
-  app.post('/api/verify-payment', async (req, res) => {
-  try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, userId } = req.body;
-
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-      return res.status(400).json({ success: false, error: 'Missing signature fields.' });
-=======
-  // 1. Create Order
+// 1. Create Order
   app.post('/api/create-order', async (req, res) => {
     try {
       const { amount, currency, receipt, schoolId, userId } = req.body;
@@ -894,7 +886,6 @@ async function startServer() {
         return res.status(400).json({ success: false, error: 'Minimum amount must be 100 paise (₹1).' });
       }
 
-      // Determine keyId/keySecret to verify if credentials are configured (dynamically or globally)
       let resolvedSchoolId = schoolId;
       if (!resolvedSchoolId && userId) {
         const user = dbData.users.find(u => u.uid === userId);
@@ -971,7 +962,6 @@ async function startServer() {
       if (!isSimulated) {
         let secret = process.env.RAZORPAY_KEY_SECRET;
 
-        // Resolve dynamic key secret if tenant specific keys are configured
         let resolvedSchoolId = schoolId;
         if (!resolvedSchoolId && userId) {
           const user = dbData.users.find(u => u.uid === userId);
@@ -1000,7 +990,6 @@ async function startServer() {
         }
       }
 
-      // If there is userId/schoolId, update user status to active_trial or active
       if (userId) {
         let user = dbData.users.find(u => u.uid === userId);
         let school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
@@ -1057,39 +1046,9 @@ async function startServer() {
     } catch (err: any) {
       console.error('Error verifying Razorpay standard payment:', err);
       return res.status(500).json({ success: false, error: err.message || 'Payment signature verification failed.' });
->>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
     }
-
-<<<<<<< HEAD
-    const secret = process.env.RAZORPAY_KEY_SECRET;
-    if (!secret) {
-      return res.status(500).json({ success: false, error: 'Missing secret key.' });
-    }
-
-    // Verify HMAC Signature
-    const crypto = await import('crypto');
-    const body = razorpay_order_id + '|' + razorpay_payment_id;
-    const expectedSignature = crypto
-      .createHmac('sha256', secret)
-      .update(body.toString())
-      .digest('hex');
-
-    if (expectedSignature !== razorpay_signature) {
-      return res.status(400).json({ success: false, error: 'Invalid payment signature.' });
-    }
-
-    if (userId) {
-      // Optional: Update user database record here
-    }
-
-    return res.status(200).json({ success: true, message: 'Payment verified successfully.' });
-  } catch (err: any) {
-    console.error('Error verifying payment:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Verification failed.' });
-  }
-});
-=======
-  // 3. Secure Webhook Integration for Multi-Tenant Subscriptions & Orders
+  });
+// 3. Secure Webhook Integration for Multi-Tenant Subscriptions & Orders
   app.post('/api/billing/webhook', async (req, res) => {
     try {
       const signature = req.headers['x-razorpay-signature'] as string;
@@ -1252,8 +1211,6 @@ async function startServer() {
       return res.status(500).json({ success: false, error: err.message || 'Webhook processing failed.' });
     }
   });
-
->>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
   // Vite middleware for development vs static asset serving for production
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
