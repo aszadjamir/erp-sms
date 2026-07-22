@@ -690,7 +690,7 @@ async function startServer() {
       }
 
       // 1. Create real subscription using official Razorpay SDK instance
-      const planId = process.env.RAZORPAY_PLAN_ID; // Your plan ID from Razorpay Dashboard (e.g., plan_P1x9K2...)
+      
 
       const subscriptionOptions: any = {
         plan_id: planId || 'plan_P1x9K2aL3mN4oP', // Ensure a valid Razorpay Plan ID is used
