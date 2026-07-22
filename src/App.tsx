@@ -132,7 +132,12 @@ export default function App() {
   const [activeRole, setActiveRole] = useState<'Admin' | 'Teacher'>('Admin');
   const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(false);
   const [adminRoleLevel, setAdminRoleLevel] = useState<Role>('Principal');
-  const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const VALID_TABS = ['dashboard', 'teachers', 'timetable', 'proxy', 'leaves', 'reports', 'billing', 'profile', 'teacherApp', 'sessions', 'studentParent'];
+
+const [activeTab, setActiveTab] = useState<string>(() => {
+  const saved = localStorage.getItem('school_active_tab');
+  return saved && VALID_TABS.includes(saved) ? saved : 'dashboard';
+});
   const [selectedSection, setSelectedSection] = useState<'All' | Section>('All');
 
   // Date & Day simulation
@@ -1031,7 +1036,7 @@ return (
           ) : (
             /* ADMIN VIEW COMPONENT SWAP */
             <div className="animate-in fade-in duration-200">
-              {activeTab === 'dashboard' && (
+              {(activeTab === 'dashboard' || !VALID_TABS.includes(activeTab)) && (
                 <DashboardView
                   teachers={reconciledTeachers}
                   proxies={proxies}
