@@ -167,10 +167,11 @@ const dbData = initDb();
 function saveDb() {
   fs.writeFileSync(DB_PATH, JSON.stringify(dbData, null, 2), 'utf8');
 }
+ const app = express();
 
 async function startServer() {
-  const app = express();
-  const PORT = 3000;
+ 
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Enable request payload parsers
   app.use(express.json());
@@ -830,150 +831,41 @@ async function startServer() {
 
   // --- RAZORPAY STANDARD WEB CHECKOUT ENDPOINTS ---
 
-  // 1. Create Order
-  app.post('/api/create-order', async (req, res) => {
-    try {
-      const { amount, currency, receipt } = req.body;
-      if (!amount) {
-        return res.status(400).json({ success: false, error: 'Missing amount parameter.' });
-      }
-
-      const amountVal = parseInt(amount, 10);
-      if (isNaN(amountVal) || amountVal < 100) {
-        return res.status(400).json({ success: false, error: 'Minimum amount must be 100 paise (₹1).' });
-      }
-
-      const keyId = process.env.RAZORPAY_KEY_ID;
-      const keySecret = process.env.RAZORPAY_KEY_SECRET;
-      const isSimulatedKey = !keyId || !keySecret || keyId.startsWith('rzp_test_simulated');
-// 1. Force real Razorpay Order creation
-      try {
-        const rzp = getRazorpay();
-        const order = await rzp.orders.create({
-          amount: amountVal,
-          currency: currency || 'INR',
-          receipt: receipt || `receipt_${Date.now()}`
-        });
-
-        return res.status(200).json({
-          success: true,
-          order_id: order.id,
-          id: order.id,
-          amount: order.amount,
-          currency: order.currency
-        });
-      } catch (rzpErr: any) {
-        console.error('Razorpay API Error:', rzpErr);
-        return res.status(500).json({
-          success: false,
-          error: rzpErr.message || 'Failed to create order with Razorpay. Check API keys.'
-        });
-      }
-    } catch (err: any) {
-      console.error('Error creating order:', err);
-      return res.status(500).json({ success: false, error: err.message || 'Internal server error.' });
-    }
-  });
-
-  // 2. Verify Payment Signature
   app.post('/api/verify-payment', async (req, res) => {
-    try {
-      const { razorpay_order_id, razorpay_payment_id, razorpay_signature, userId, schoolId } = req.body;
+  try {
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, userId } = req.body;
 
-      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature)
-       {
-        return res.status(400).json({ success: false, error: 'Missing required signature verification fields.' });
-      }
-
-      // 1. Ensure Razorpay Secret Key is set on the server
-      const secret = process.env.RAZORPAY_KEY_SECRET;
-      if (!secret) {
-        return res.status(500).json({ success: false, error: 'Razorpay secret key configuration is missing on the server.' });
-      }
-
-      // 2. Verify legitimate HMAC signature from Razorpay
-      const crypto = await import('crypto');
-      const body = razorpay_order_id + '|' + razorpay_payment_id;
-      const expectedSignature = crypto
-        .createHmac('sha256', secret)
-        .update(body.toString())
-        .digest('hex');
-
-      if (expectedSignature !== razorpay_signature) {
-        return res.status(400).json({ success: false, error: 'Invalid payment signature. Verification failed.' });
-      }
-
-        const text = `${razorpay_order_id}|${razorpay_payment_id}`;
-        const generatedSignature = crypto
-          .createHmac('sha256', secret)
-          .update(text)
-          .digest('hex');
-
-        if (generatedSignature !== razorpay_signature) {
-          return res.status(400).json({ success: false, error: 'Security alert: Razorpay signature verification failed.' });
-        }
-      }
-
-      // If there is userId/schoolId, update user status to active_trial or active
-      if (userId) {
-        let user = dbData.users.find(u => u.uid === userId);
-        let school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
-        
-        const isTrialSelected = req.body.isTrial !== false;
-        const status = isTrialSelected ? 'active_trial' : 'active';
-        const trialStart = new Date().toISOString();
-        const durationDays = isTrialSelected ? 7 : 365;
-        const trialEnd = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
-
-        if (!user) {
-          user = {
-            uid: userId,
-            email: `${userId}@example.com`,
-            passwordHash: '',
-            name: 'Institution Member',
-            role: 'School Admin',
-            schoolId: schoolId || `SCH_SIM_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
-            createdAt: new Date().toISOString()
-          };
-          dbData.users.push(user);
-        }
-
-        if (!school && user.schoolId) {
-          school = {
-            schoolId: user.schoolId,
-            name: 'Simulated School',
-            schoolCode: 'SIMULATED',
-            createdAt: new Date().toISOString()
-          };
-          dbData.schools.push(school);
-        }
-
-        if (user) {
-          user.subscription_status = status;
-          user.trial_start = trialStart;
-          user.trial_end = trialEnd;
-          user.razorpay_customer_id = `cust_${razorpay_payment_id}`;
-        }
-        if (school) {
-          school.subscription_status = status;
-          school.trial_start = trialStart;
-          school.trial_end = trialEnd;
-          school.razorpay_customer_id = `cust_${razorpay_payment_id}`;
-        }
-        saveDb();
-      }
-
-      return res.status(200).json({
-        success: true,
-        message: 'Payment verified successfully!'
-      });
-
-    } catch (err: any) {
-      console.error('Error verifying Razorpay standard payment:', err);
-      return res.status(500).json({ success: false, error: err.message || 'Payment signature verification failed.' });
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({ success: false, error: 'Missing signature fields.' });
     }
-  });
 
+    const secret = process.env.RAZORPAY_KEY_SECRET;
+    if (!secret) {
+      return res.status(500).json({ success: false, error: 'Missing secret key.' });
+    }
+
+    // Verify HMAC Signature
+    const crypto = await import('crypto');
+    const body = razorpay_order_id + '|' + razorpay_payment_id;
+    const expectedSignature = crypto
+      .createHmac('sha256', secret)
+      .update(body.toString())
+      .digest('hex');
+
+    if (expectedSignature !== razorpay_signature) {
+      return res.status(400).json({ success: false, error: 'Invalid payment signature.' });
+    }
+
+    if (userId) {
+      // Optional: Update user database record here
+    }
+
+    return res.status(200).json({ success: true, message: 'Payment verified successfully.' });
+  } catch (err: any) {
+    console.error('Error verifying payment:', err);
+    return res.status(500).json({ success: false, error: err.message || 'Verification failed.' });
+  }
+});
   // Vite middleware for development vs static asset serving for production
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
@@ -985,15 +877,18 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-    console.log('Production static client files distribution directory served.');
-  }
-
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server successfully started and running on http://localhost:${PORT}`);
-  });
+app.get('*', (req, res) => {
+  res.sendFile(path.join(distPath, 'index.html'));
+});
+console.log('Production static client files distribution directory served.');
 }
 
-startServer();
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`🚀 Server running on http://localhost:${PORT}`);
+});
+
+} // <-- closes startServer()
+
+startServer().catch((err) => {
+  console.error("Server failed to start:", err);
+});

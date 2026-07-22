@@ -348,93 +348,65 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    setLoading(true);
-
     try {
-      // 1. Call backend to create real Razorpay Order
-      const response = await fetch('/api/create-order', {
+      const res = await fetch('/api/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: targetAmount,
           currency: 'INR',
-          receipt: `receipt_${currentUser?.schoolId || 'school'}_${Date.now()}`
+          receipt: `receipt_${Date.now()}`
         })
       });
 
-      const data = await response.json();
+      const data = await res.json();
 
-      if (!response.ok || !data.order_id && !data.id) {
-        throw new Error(data.error || 'Server failed to generate live Razorpay order ID.');
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to create order');
       }
 
-      const realOrderId = data.order_id || data.id;
-      const actualAmount = data.amount || targetAmount;
-      const keyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || billingInfo?.razorpay_key_id;
-
-      if (!keyId) {
-        alert('Razorpay Key ID is missing in environment variables.');
-        setLoading(false);
-        return;
-      }
-
-      // 2. Load native Razorpay script
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded) {
-        setErrorMsg('Failed to load Razorpay library. Please check your internet connection.');
-        setLoading(false);
-        return;
-      }
-
-      // 3. Open official Razorpay Checkout with REAL order_id
       const options = {
-        key: keyId,
-        amount: actualAmount,
-        currency: 'INR',
-        name: 'erp-sms Subscription',
-        description: 'Institutional Software Plan',
-        order_id: realOrderId, // Strictly uses the 'order_...' string from Razorpay backend
-        handler: async function (res: any) {
+        key: (import.meta as any).env.VITE_RAZORPAY_KEY_ID || '',
+        amount: data.amount,
+        currency: data.currency || 'INR',
+        name: 'Substitute Management System',
+        description: isTrial ? 'Trial Subscription' : 'Subscription Upgrade',
+        order_id: data.order_id,
+        handler: async (response: any) => {
           try {
-            await fetch('/api/verify-payment', {
+            const verifyRes = await fetch('/api/verify-payment', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                userId: currentUser.uid,
-                schoolId: currentUser.schoolId,
-                razorpay_order_id: res.razorpay_order_id,
-                razorpay_payment_id: res.razorpay_payment_id,
-                razorpay_signature: res.razorpay_signature
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature
               })
             });
-            alert('Payment Successful!');
-            window.location.reload();
-          } catch (verifyErr) {
+
+            const verifyData = await verifyRes.json();
+            if (verifyData.success) {
+              setSuccessMsg('Payment verified successfully!');
+              window.location.reload();
+            } else {
+              setErrorMsg(verifyData.error || 'Payment verification failed');
+            }
+          } catch (verifyErr: any) {
             console.error('Verification error:', verifyErr);
+            setErrorMsg('Payment verification failed');
           }
         },
-        prefill: {
-          name: currentUser?.name || 'Aszad Jamir',
-          email: currentUser?.email || 'aszadjamir111@gmail.com'
-        },
         theme: {
-          color: '#2563EB'
+          color: '#2563eb'
         }
       };
 
-      const razorpayObj = new (window as any).Razorpay(options);
-      razorpayObj.open();
-
-    } catch (err: any) {
-      console.error('Payment Error:', err);
-      setErrorMsg(err.message || 'Payment initialization failed.');
-    } finally {
-      setLoading(false);
-    }
-
+      const rzp = new (window as any).Razorpay(options);
+      rzp.open();
     } catch (err: any) {
       console.error('Error in standard checkout flow:', err);
-      setErrorMsg('Subscription checkout failed to open. Check developer tools console logs.');
+      setErrorMsg(err.message || 'Subscription checkout failed to open.');
+    } finally {
       setLoading(false);
     }
   };
