@@ -728,7 +728,7 @@ async function startServer() {
       let user = dbData.users.find(u => u.uid === userId);
       let school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
 
-      const isSimulated = !razorpay_signature || razorpay_subscription_id?.startsWith('sub_sim_');
+    const isSimulated = false;
 
       if (!isSimulated) {
         const secret = process.env.RAZORPAY_KEY_SECRET;
