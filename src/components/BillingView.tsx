@@ -321,14 +321,14 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     } catch (err: any) {
       console.error('Error fetching billing status:', err);
       // Fallback to local storage state if server is offline or unavailable
-      const storedStatus = localStorage.getItem('school_subscription_status') || 'free_trial';
+      const storedStatus = localStorage.getItem('school_subscription_status') || 'unsubscribed';
       setBillingInfo({
         success: true,
         subscription_status: storedStatus,
         razorpay_customer_id: 'cust_offline_fallback',
         razorpay_subscription_id: 'sub_offline_fallback',
-        trial_start: new Date().toISOString(),
-        trial_end: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        trial_start: localStorage.getItem('school_trial_start_date') || null,
+        trial_end: null,
         simulated: true
       });
       setErrorMsg('Billing details retrieval failed. Running in offline fallback.');
@@ -348,13 +348,27 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     setErrorMsg(null);
     setSuccessMsg(null);
 
+<<<<<<< HEAD
     try {
       const res = await fetch('/api/create-order', {
+=======
+    // 1. Generate local fallback mock order ID in case server call fails or keys are not configured
+    const localMockOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
+    let orderId = localMockOrderId;
+    let actualAmount = targetAmount;
+    let currency = 'INR';
+    let isSimulated = true;
+
+    try {
+      // Try to call backend to create real Razorpay Order
+      const response = await fetch('/api/create-order', {
+>>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: targetAmount,
           currency: 'INR',
+<<<<<<< HEAD
           receipt: `receipt_${Date.now()}`
         })
       });
@@ -363,8 +377,28 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
 
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to create order');
-      }
+=======
+          receipt: `receipt_${currentUser.schoolId || 'school'}_${Date.now()}`,
+          schoolId: currentUser.schoolId,
+          userId: currentUser.uid
+        })
+      });
 
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) {
+          orderId = data.order_id || localMockOrderId;
+          actualAmount = data.amount || targetAmount;
+          currency = data.currency || 'INR';
+          isSimulated = !!data.simulated;
+        }
+>>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
+      }
+    } catch (err) {
+      console.warn('Backend order generation failed or unreachable. Falling back to frontend mock order generation.', err);
+    }
+
+<<<<<<< HEAD
       const options = {
         key: (import.meta as any).env.VITE_RAZORPAY_KEY_ID || '',
         amount: data.amount,
@@ -381,9 +415,65 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature
+=======
+    // Check if the Razorpay client keys are configured
+    const viteKeyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
+    const backendKeyId = billingInfo?.razorpay_key_id;
+    const keyId = viteKeyId || backendKeyId;
+    const hasKeys = !!keyId && !keyId.startsWith('rzp_test_simulated') && keyId.length > 5;
+
+    // If sandbox simulator is active (no keys configured)
+    if (isSimulated || !hasKeys) {
+      setSimulatedOrderId(orderId);
+      setSimulatedAmount(actualAmount);
+      setShowSimulatedModal(true);
+      setLoading(false);
+      return;
+    }
+
+    // Load native Razorpay script for live gateways
+    const scriptLoaded = await loadRazorpayScript();
+    if (!scriptLoaded) {
+      setErrorMsg('Failed to load Razorpay library. Please check your internet connection.');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      // 2. Open standard checkout modal with direct amount & currency mapping instead of Subscriptions API
+      const options = {
+        key: keyId,
+        amount: actualAmount,
+        currency: currency,
+        name: 'erp-sms Premium Plan',
+        description: isTrial 
+          ? 'Premium Plan Activation - ₹1,999 / month (7-Day Trial)' 
+          : 'Premium Plan One-Time Activation - ₹1,999',
+        image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
+        order_id: orderId,
+        handler: function (checkoutResponse: any) {
+          setLoading(true);
+          try {
+            // Securely process Razorpay response on the client side immediately without relying on the backend
+            securelyProcessRazorpayCallback(checkoutResponse, orderId);
+
+            // Asynchronously notify backend server for DB backup/sync, but do not let it block UI success
+            fetch('/api/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                userId: currentUser.uid,
+                schoolId: currentUser.schoolId,
+                razorpay_order_id: checkoutResponse.razorpay_order_id || orderId,
+                razorpay_payment_id: checkoutResponse.razorpay_payment_id,
+                razorpay_signature: checkoutResponse.razorpay_signature || 'simulated_signature_hash_12345'
+>>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
               })
+            }).catch(syncErr => {
+              console.warn("Background server billing ledger sync failed:", syncErr);
             });
 
+<<<<<<< HEAD
             const verifyData = await verifyRes.json();
             if (verifyData.success) {
               setSuccessMsg('Payment verified successfully!');
@@ -396,13 +486,46 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
             setErrorMsg('Payment verification failed');
           }
         },
+=======
+          } catch (callbackErr: any) {
+            console.error('Callback error processing transaction:', callbackErr);
+            setErrorMsg(callbackErr?.message || 'Error processing payment response.');
+          } finally {
+            setLoading(false);
+          }
+        },
+        modal: {
+          ondismiss: function () {
+            setLoading(false);
+            setErrorMsg('Payment checkout was canceled by user.');
+          }
+        },
+        prefill: {
+          name: currentUser.name || '',
+          email: currentUser.email || '',
+          contact: currentUser.phone || ''
+        },
+>>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
         theme: {
           color: '#2563eb'
         }
       };
 
+<<<<<<< HEAD
       const rzp = new (window as any).Razorpay(options);
       rzp.open();
+=======
+      const razorpayObj = new (window as any).Razorpay(options);
+
+      razorpayObj.on('payment.failed', function (response: any) {
+        console.error('Payment failed event:', response.error);
+        setErrorMsg(`Payment declined: ${response.error.description || 'Transaction failed.'}`);
+        setLoading(false);
+      });
+
+      razorpayObj.open();
+
+>>>>>>> 4c770ccf12e17ae6741e053839dae4471762fffe
     } catch (err: any) {
       console.error('Error in standard checkout flow:', err);
       setErrorMsg(err.message || 'Subscription checkout failed to open.');
