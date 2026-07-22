@@ -158,13 +158,23 @@ const [activeTab, setActiveTab] = useState<string>(() => {
     return () => clearInterval(timer);
   }, []);
 
-  // Auto-activate billing tab when redirected from Stripe
+  // Auto-activate billing tab when redirected from Stripe (Safe 1-time run)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('session') || window.location.pathname.includes('/billing')) {
-      setActiveTab('billing');
+    const hasStripeSession = params.get('session');
+    const isBillingPath = window.location.pathname.includes('/billing');
+
+    if (hasStripeSession || isBillingPath) {
+      if (activeTab !== 'billing') {
+        setActiveTab('billing');
+      }
+      
+      // Clean up URL parameter so it doesn't trigger repeatedly on reloads
+      if (hasStripeSession) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
     }
-  }, []);
+  }, [activeTab]);
 
   // Sync simulated weekday when dateString changes
   const handleDateChange = (newDateVal: string) => {
