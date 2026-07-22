@@ -728,7 +728,7 @@ async function startServer() {
       let user = dbData.users.find(u => u.uid === userId);
       let school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
 
-    const isSimulated = false;
+      const isSimulated = false;
 
       if (!isSimulated) {
         const secret = process.env.RAZORPAY_KEY_SECRET;
@@ -953,11 +953,7 @@ async function startServer() {
         return res.status(400).json({ success: false, error: 'Missing required signature verification fields.' });
       }
 
-      const isSimulated = 
-        razorpay_signature === 'simulated_signature_hash_12345' ||
-        razorpay_order_id?.startsWith('order_sim_') ||
-        razorpay_order_id?.startsWith('sub_sim_') ||
-        razorpay_payment_id?.startsWith('pay_sim_');
+      const isSimulated = false;
 
       if (!isSimulated) {
         let secret = process.env.RAZORPAY_KEY_SECRET;
