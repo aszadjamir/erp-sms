@@ -348,10 +348,13 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     setErrorMsg(null);
     setSuccessMsg(null);
 
+    // Normalize amount to paise integer (e.g. ₹1,999 = 199900 paise)
+    const amountInPaise = targetAmount < 10000 ? Math.round(targetAmount * 100) : Math.round(targetAmount);
+
     // 1. Generate local fallback mock order ID in case server call fails or keys are not configured
     const localMockOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
     let orderId = localMockOrderId;
-    let actualAmount = targetAmount;
+    let actualAmount = amountInPaise;
     let currency = 'INR';
     let isSimulated = true;
 
@@ -361,7 +364,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          amount: targetAmount,
+          amount: amountInPaise,
           currency: 'INR',
           receipt: `receipt_${currentUser.schoolId || 'school'}_${Date.now()}`,
           schoolId: currentUser.schoolId,
@@ -373,7 +376,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
         const data = await response.json();
         if (data.success) {
           orderId = data.order_id || localMockOrderId;
-          actualAmount = data.amount || targetAmount;
+          actualAmount = data.amount || amountInPaise;
           currency = data.currency || 'INR';
           isSimulated = !!data.simulated;
         }
@@ -382,15 +385,17 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
       console.warn('Backend order generation failed or unreachable. Falling back to frontend mock order generation.', err);
     }
 
-    // Check if the Razorpay client keys are configured
-    const viteKeyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
-    const backendKeyId = billingInfo?.razorpay_key_id;
+    // Check if the Razorpay client keys are configured and valid
+    const rawViteKey = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
+    const viteKeyId = rawViteKey ? String(rawViteKey).trim().replace(/^['"]|['"]$/g, '') : '';
+    const rawBackendKey = billingInfo?.razorpay_key_id;
+    const backendKeyId = rawBackendKey ? String(rawBackendKey).trim().replace(/^['"]|['"]$/g, '') : '';
     const keyId = viteKeyId || backendKeyId;
-    const hasKeys = !!keyId && !keyId.startsWith('rzp_test_simulated') && keyId.length > 5;
+    const hasValidKey = !!keyId && (keyId.startsWith('rzp_live_') || keyId.startsWith('rzp_test_')) && keyId.length > 8;
 
-    // If sandbox simulator is active (no keys configured)
-    if (isSimulated || !hasKeys) {
-      setSimulatedOrderId(orderId);
+    // If sandbox simulator is active (no valid keys configured, or order was simulated)
+    if (isSimulated || !hasValidKey || !orderId || orderId.startsWith('order_sim_')) {
+      setSimulatedOrderId(orderId || localMockOrderId);
       setSimulatedAmount(actualAmount);
       setShowSimulatedModal(true);
       setLoading(false);
@@ -406,17 +411,16 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     }
 
     try {
-      // 2. Open standard checkout modal with direct amount & currency mapping instead of Subscriptions API
-      const options = {
+      // 2. Open standard checkout modal with direct amount & currency mapping
+      const options: any = {
         key: keyId,
-        amount: actualAmount,
-        currency: currency,
+        amount: Math.round(Number(actualAmount)),
+        currency: currency || 'INR',
         name: 'erp-sms Premium Plan',
         description: isTrial 
           ? 'Premium Plan Activation - ₹1,999 / month (7-Day Trial)' 
           : 'Premium Plan One-Time Activation - ₹1,999',
         image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
-        order_id: orderId,
         handler: function (checkoutResponse: any) {
           setLoading(true);
           try {
@@ -461,11 +465,16 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
         }
       };
 
+      // ONLY attach order_id if it is a real Razorpay Order ID created on Razorpay's servers
+      if (orderId && !orderId.startsWith('order_sim_')) {
+        options.order_id = orderId;
+      }
+
       const razorpayObj = new (window as any).Razorpay(options);
 
       razorpayObj.on('payment.failed', function (response: any) {
         console.error('Payment failed event:', response.error);
-        setErrorMsg(`Payment declined: ${response.error.description || 'Transaction failed.'}`);
+        setErrorMsg(`Payment declined: ${response.error?.description || response.error?.reason || 'Transaction failed.'}`);
         setLoading(false);
       });
 

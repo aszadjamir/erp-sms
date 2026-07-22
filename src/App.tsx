@@ -342,11 +342,45 @@ export default function App() {
     const localMockOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
     
     // Check key config
-    const viteKeyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
-    const hasKeys = !!viteKeyId && !viteKeyId.startsWith('rzp_test_simulated') && viteKeyId.length > 5;
+    const rawViteKey = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
+    const viteKeyId = rawViteKey ? String(rawViteKey).trim().replace(/^['"]|['"]$/g, '') : '';
+    const hasValidKey = !!viteKeyId && (viteKeyId.startsWith('rzp_live_') || viteKeyId.startsWith('rzp_test_')) && viteKeyId.length > 8;
 
-    if (!hasKeys) {
-      setGuardSimOrderId(localMockOrderId);
+    let orderId = localMockOrderId;
+    let actualAmount = 199900; // ₹1,999 in paise
+    let currency = 'INR';
+    let isSimulated = !hasValidKey;
+
+    if (hasValidKey) {
+      try {
+        const response = await fetch('/api/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amount: 199900,
+            currency: 'INR',
+            receipt: `receipt_${currentUser.schoolId || 'school'}_${Date.now()}`,
+            schoolId: currentUser.schoolId,
+            userId: currentUser.uid
+          })
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          if (data.success) {
+            orderId = data.order_id || localMockOrderId;
+            actualAmount = data.amount || 199900;
+            currency = data.currency || 'INR';
+            isSimulated = !!data.simulated;
+          }
+        }
+      } catch (err) {
+        console.warn('Backend order creation failed or unreachable:', err);
+      }
+    }
+
+    if (isSimulated || !hasValidKey || !orderId || orderId.startsWith('order_sim_')) {
+      setGuardSimOrderId(orderId || localMockOrderId);
       setShowGuardSimModal(true);
       return;
     }
@@ -369,20 +403,19 @@ export default function App() {
 
     const loaded = await loadScript();
     if (!loaded) {
-      // Fallback to simulation if loader block or offline
-      setGuardSimOrderId(localMockOrderId);
+      // Fallback to simulation if script loading fails
+      setGuardSimOrderId(orderId || localMockOrderId);
       setShowGuardSimModal(true);
       return;
     }
 
-    const options = {
+    const options: any = {
       key: viteKeyId,
-      amount: 199900,
-      currency: 'INR',
+      amount: Math.round(Number(actualAmount)),
+      currency: currency || 'INR',
       name: 'erp-sms Premium Plan',
       description: 'Premium Plan One-Time Activation - ₹1,999',
       image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
-      order_id: localMockOrderId,
       handler: function (response: any) {
         setSubscriptionStatus('active');
         localStorage.setItem('school_subscription_status', 'active');
@@ -393,7 +426,7 @@ export default function App() {
           body: JSON.stringify({
             userId: currentUser.uid,
             schoolId: currentUser.schoolId,
-            razorpay_order_id: response.razorpay_order_id || localMockOrderId,
+            razorpay_order_id: response.razorpay_order_id || orderId,
             razorpay_payment_id: response.razorpay_payment_id,
             razorpay_signature: response.razorpay_signature || 'simulated_sig_99'
           })
@@ -401,15 +434,26 @@ export default function App() {
       },
       prefill: {
         name: currentUser.name || '',
-        email: currentUser.email || ''
+        email: currentUser.email || '',
+        contact: currentUser.phone || currentUser.mobile || ''
       },
       theme: {
         color: '#2563EB'
       }
     };
 
-    const razorpayObj = new (window as any).Razorpay(options);
-    razorpayObj.open();
+    if (orderId && !orderId.startsWith('order_sim_')) {
+      options.order_id = orderId;
+    }
+
+    try {
+      const razorpayObj = new (window as any).Razorpay(options);
+      razorpayObj.open();
+    } catch (err) {
+      console.error('Error opening Razorpay checkout in SubscriptionGuard:', err);
+      setGuardSimOrderId(orderId || localMockOrderId);
+      setShowGuardSimModal(true);
+    }
   };
 
   const handleGuardSimulateSuccess = () => {

@@ -613,7 +613,7 @@ async function startServer() {
     }
 
     // 2. Global fallback keys
-    const keyId = (process.env.RAZORPAY_KEY_ID || '').trim().replace(/^['"]|['"]$/g, '');
+    const keyId = (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '').trim().replace(/^['"]|['"]$/g, '');
     const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim().replace(/^['"]|['"]$/g, '');
     if (!keyId || !keySecret) {
       throw new Error('Razorpay API keys are missing on the server. Please set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
@@ -892,8 +892,8 @@ async function startServer() {
         if (user) resolvedSchoolId = user.schoolId;
       }
 
-      let keyId = process.env.RAZORPAY_KEY_ID;
-      let keySecret = process.env.RAZORPAY_KEY_SECRET;
+      let keyId = (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '').trim().replace(/^['"]|['"]$/g, '');
+      let keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim().replace(/^['"]|['"]$/g, '');
       
       if (resolvedSchoolId) {
         const school = dbData.schools.find(s => s.schoolId === resolvedSchoolId);
