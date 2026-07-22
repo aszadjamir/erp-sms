@@ -386,7 +386,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
       return;
     }
 
-    const keyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || billingInfo?.razorpay_key_id;
+    const keyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || billingInfo?.razorpay_key_id || 'rzp_live_TGRYmGYiyOuciC';
 
     const options = {
       key: keyId,
