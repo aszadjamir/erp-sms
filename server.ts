@@ -689,23 +689,34 @@ async function startServer() {
         }
       }
 
-      // High-fidelity Sandbox Simulation Fallback Mode
-      const simulatedSubId = `sub_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
+      // 1. Create real subscription using official Razorpay SDK instance
+      const planId = process.env.RAZORPAY_PLAN_ID; // Your plan ID from Razorpay Dashboard (e.g., plan_P1x9K2...)
+
+      const subscriptionOptions: any = {
+        plan_id: planId || 'plan_P1x9K2aL3mN4oP', // Ensure a valid Razorpay Plan ID is used
+        total_count: 12,
+        quantity: 1,
+        customer_notify: 1,
+      };
+
+      const subscription = await razorpay.subscriptions.create(subscriptionOptions);
+
+      // 2. Save REAL subscription ID to database
       if (user) {
-        user.razorpay_subscription_id = simulatedSubId;
+        user.razorpay_subscription_id = subscription.id;
       }
       if (school) {
-        school.razorpay_subscription_id = simulatedSubId;
+        school.razorpay_subscription_id = subscription.id;
       }
       saveDb();
 
+      // 3. Return REAL subscription details to client
       return res.status(200).json({
         success: true,
-        subscription_id: simulatedSubId,
-        razorpay_key_id: process.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_simulated12345',
+        subscription_id: subscription.id,
+        razorpay_key_id: process.env.RAZORPAY_KEY_ID,
         amount: 199900,
-        simulated: true,
-        warning: 'Running in high-fidelity sandbox simulation mode. Please configure live credentials in .env.'
+        simulated: false
       });
 
     } catch (err: any) {
@@ -845,7 +856,7 @@ async function startServer() {
         : (process.env.VITE_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || null);
 
       const hasKeys = !!(schoolKeyId && (school?.custom_razorpay_key_secret || process.env.RAZORPAY_KEY_SECRET));
-      const isSimulatedKey = !hasKeys || schoolKeyId?.startsWith('rzp_test_simulated');
+      const isSimulatedKey = false;
 
       return res.status(200).json({
         success: true,
@@ -854,8 +865,8 @@ async function startServer() {
         subscription_status: status,
         trial_start: trialStart,
         trial_end: trialEnd,
-        razorpay_key_id: schoolKeyId,
-        simulated: isSimulatedKey
+        razorpay_key_id: schoolKeyId || process.env.RAZORPAY_KEY_ID,
+        simulated: false
       });
 
     } catch (err: any) {

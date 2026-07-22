@@ -458,40 +458,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     }
   };
 
-  const handleSimulatePaymentSuccess = async () => {
-    setShowSimulatedModal(false);
-    setLoading(true);
-    try {
-      const mockCheckoutResponse = {
-        razorpay_payment_id: `pay_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`,
-        razorpay_order_id: simulatedOrderId,
-        razorpay_signature: 'simulated_signature_hash_12345'
-      };
-
-      // Handle simulation using the same utility function
-      securelyProcessRazorpayCallback(mockCheckoutResponse, simulatedOrderId);
-
-      // Optionally update backend
-      await fetch('/api/verify-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: currentUser.uid,
-          schoolId: currentUser.schoolId,
-          razorpay_order_id: simulatedOrderId,
-          razorpay_payment_id: mockCheckoutResponse.razorpay_payment_id,
-          razorpay_signature: 'simulated_signature_hash_12345'
-        })
-      }).catch(err => {
-        console.warn("Background simulation verification update failed (expected if backend offline).", err);
-      });
-
-    } catch (err) {
-      setErrorMsg('Simulation verification script execution error.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  
 
   const getPlanDetails = () => {
     const status = billingInfo?.subscription_status || 'free_trial';
