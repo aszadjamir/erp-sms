@@ -554,6 +554,7 @@ export const subscribeToSchoolData = (
         try { unsubAll(); } catch (e) {}
       }
       
+      let lastPublishedDataStr = '';
       const loadAndPublish = () => {
         let dataStr = localStorage.getItem(`school_state_${schoolId}`);
         if (!dataStr) {
@@ -579,7 +580,10 @@ export const subscribeToSchoolData = (
           localStorage.setItem(`school_state_${schoolId}`, JSON.stringify(seedState));
           dataStr = JSON.stringify(seedState);
         }
-        onUpdate(JSON.parse(dataStr));
+        if (dataStr !== lastPublishedDataStr) {
+          lastPublishedDataStr = dataStr;
+          onUpdate(JSON.parse(dataStr));
+        }
       };
 
       loadAndPublish();
@@ -713,6 +717,7 @@ export const subscribeToSchoolData = (
     };
   } else {
     // High-Fidelity Local Simulation live listener
+    let lastPublishedDataStr = '';
     const loadAndPublish = () => {
       let dataStr = localStorage.getItem(`school_state_${schoolId}`);
       if (!dataStr) {
@@ -738,7 +743,10 @@ export const subscribeToSchoolData = (
         localStorage.setItem(`school_state_${schoolId}`, JSON.stringify(seedState));
         dataStr = JSON.stringify(seedState);
       }
-      onUpdate(JSON.parse(dataStr));
+      if (dataStr !== lastPublishedDataStr) {
+        lastPublishedDataStr = dataStr;
+        onUpdate(JSON.parse(dataStr));
+      }
     };
 
     loadAndPublish();

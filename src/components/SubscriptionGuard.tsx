@@ -21,6 +21,7 @@ interface GuardUser {
 
 interface SubscriptionGuardProps {
   user: GuardUser;
+  activeTab?: string;
   onActivateTrial: () => void;
   onSelectPayment: () => void;
   children: React.ReactNode;
@@ -28,6 +29,7 @@ interface SubscriptionGuardProps {
 
 export default function SubscriptionGuard({ 
   user, 
+  activeTab,
   onActivateTrial, 
   onSelectPayment, 
   children 
@@ -37,6 +39,9 @@ export default function SubscriptionGuard({
   const hasAccess = useMemo(() => {
     if (!user.isLoggedIn) {
       return true; // Let non-logged in or guest view see login screen (Login handles inside App.tsx)
+    }
+    if (activeTab === 'billing') {
+      return true; // Always allow user to view the billing/checkout screen to upgrade
     }
     if (user.isPremiumPaid) {
       return true;
@@ -50,7 +55,7 @@ export default function SubscriptionGuard({
       return diffDays >= 0 && diffDays <= 7;
     }
     return false;
-  }, [user]);
+  }, [user, activeTab]);
 
   // If user has access, render children directly
   if (hasAccess) {

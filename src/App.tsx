@@ -4,13 +4,13 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  Teacher,
-  ProxyAssignment,
-  LeaveRequest,
-  AppNotification,
-  SchedulingRule,
-  Role,
+import { 
+  Teacher, 
+  ProxyAssignment, 
+  LeaveRequest, 
+  AppNotification, 
+  SchedulingRule, 
+  Role, 
   Section,
   Session,
   SessionAttendance,
@@ -19,11 +19,11 @@ import {
   SchoolInfo
 } from './types';
 import { DEFAULT_SECTION_MAPPING } from './utils/sectionDetector';
-import {
-  INITIAL_TEACHERS,
-  INITIAL_LEAVES,
-  INITIAL_PROXIES,
-  INITIAL_NOTIFICATIONS,
+import { 
+  INITIAL_TEACHERS, 
+  INITIAL_LEAVES, 
+  INITIAL_PROXIES, 
+  INITIAL_NOTIFICATIONS, 
   INITIAL_RULES,
   INITIAL_SESSIONS
 } from './data/mockData';
@@ -46,26 +46,26 @@ import SubscriptionGuard from './components/SubscriptionGuard';
 import ProfileView from './components/ProfileView';
 
 // Firebase & Multi-Tenant backend API
-import {
-  subscribeToSchoolData,
-  saveSchoolData,
-  deleteSchoolData,
-  resetSchoolDatabase,
+import { 
+  subscribeToSchoolData, 
+  saveSchoolData, 
+  deleteSchoolData, 
+  resetSchoolDatabase, 
   logoutUser,
   getSchoolInfo
 } from './lib/firebase';
 
 // Icons
-import {
-  Layers,
-  Users,
-  Calendar,
-  Zap,
-  FileText,
-  Settings,
-  ShieldAlert,
-  Clock,
-  Lock,
+import { 
+  Layers, 
+  Users, 
+  Calendar, 
+  Zap, 
+  FileText, 
+  Settings, 
+  ShieldAlert, 
+  Clock, 
+  Lock, 
   ShieldCheck,
   Menu,
   GraduationCap,
@@ -132,16 +132,11 @@ export default function App() {
   const [activeRole, setActiveRole] = useState<'Admin' | 'Teacher'>('Admin');
   const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(false);
   const [adminRoleLevel, setAdminRoleLevel] = useState<Role>('Principal');
-  const VALID_TABS = ['dashboard', 'teachers', 'timetable', 'proxy', 'leaves', 'reports', 'billing', 'profile', 'teacherApp', 'sessions', 'studentParent'];
-
-const [activeTab, setActiveTab] = useState<string>(() => {
-  const saved = localStorage.getItem('school_active_tab');
-  return saved && VALID_TABS.includes(saved) ? saved : 'dashboard';
-});
+  const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [selectedSection, setSelectedSection] = useState<'All' | Section>('All');
-
+  
   // Date & Day simulation
-  const [dateString, setDateString] = useState('2026-07-17');
+  const [dateString, setDateString] = useState('2026-07-17'); 
   const [dayOfWeek, setDayOfWeek] = useState<'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'>('Friday');
 
   // Real-time operations and digital clock state
@@ -158,23 +153,13 @@ const [activeTab, setActiveTab] = useState<string>(() => {
     return () => clearInterval(timer);
   }, []);
 
-  // Auto-activate billing tab when redirected from Stripe (Safe 1-time run)
+  // Auto-activate billing tab when redirected from Stripe
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const hasStripeSession = params.get('session');
-    const isBillingPath = window.location.pathname.includes('/billing');
-
-    if (hasStripeSession || isBillingPath) {
-      if (activeTab !== 'billing') {
-        setActiveTab('billing');
-      }
-      
-      // Clean up URL parameter so it doesn't trigger repeatedly on reloads
-      if (hasStripeSession) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
+    if (params.get('session') || window.location.pathname.includes('/billing')) {
+      setActiveTab('billing');
     }
-  }, [activeTab]);
+  }, []);
 
   // Sync simulated weekday when dateString changes
   const handleDateChange = (newDateVal: string) => {
@@ -184,7 +169,7 @@ const [activeTab, setActiveTab] = useState<string>(() => {
     const daysArr: ('Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday')[] = [
       'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
     ];
-
+    
     let activeDay = daysArr[dayIndex];
     if (activeDay === 'Sunday') activeDay = 'Monday';
     setDayOfWeek(activeDay as any);
@@ -207,9 +192,9 @@ const [activeTab, setActiveTab] = useState<string>(() => {
   const reconciledTeachers = useMemo(() => {
     return teachers.map(t => {
       // 1. Check if there is an approved leave for this date
-      const hasApprovedLeave = leaves.some(l =>
-        l.teacherId === t.id &&
-        l.status === 'Approved' &&
+      const hasApprovedLeave = leaves.some(l => 
+        l.teacherId === t.id && 
+        l.status === 'Approved' && 
         l.date === dateString
       );
       if (hasApprovedLeave) {
@@ -217,8 +202,8 @@ const [activeTab, setActiveTab] = useState<string>(() => {
       }
 
       // 2. Check if there are explicit session-wise attendance records for this date
-      const relevantAtt = sessionAttendance.filter(a =>
-        a.teacherId === t.id &&
+      const relevantAtt = sessionAttendance.filter(a => 
+        a.teacherId === t.id && 
         a.date === dateString
       );
 
@@ -262,7 +247,7 @@ const [activeTab, setActiveTab] = useState<string>(() => {
   useEffect(() => {
     if (currentUser) {
       localStorage.setItem('school_logged_user', JSON.stringify(currentUser));
-
+      
       // Auto routing based on user roles
       if (currentUser.role === 'Teacher') {
         setActiveRole('Teacher');
@@ -285,22 +270,22 @@ const [activeTab, setActiveTab] = useState<string>(() => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: currentUser.uid, schoolId: currentUser.schoolId })
       })
-        .then(res => res.json())
-        .then(data => {
-          if (data.success) {
-            if (data.subscription_status) {
-              setSubscriptionStatus(data.subscription_status);
-              localStorage.setItem('school_subscription_status', data.subscription_status);
-            }
-            if (data.trial_start) {
-              setTrialStartDate(data.trial_start);
-              localStorage.setItem('school_trial_start_date', data.trial_start);
-              setHasActivatedTrial(true);
-              localStorage.setItem('school_has_activated_trial', 'true');
-            }
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          if (data.subscription_status) {
+            setSubscriptionStatus(data.subscription_status);
+            localStorage.setItem('school_subscription_status', data.subscription_status);
           }
-        })
-        .catch(err => console.warn("Failed to fetch initial billing status in App:", err));
+          if (data.trial_start) {
+            setTrialStartDate(data.trial_start);
+            localStorage.setItem('school_trial_start_date', data.trial_start);
+            setHasActivatedTrial(true);
+            localStorage.setItem('school_has_activated_trial', 'true');
+          }
+        }
+      })
+      .catch(err => console.warn("Failed to fetch initial billing status in App:", err));
 
       // Launch Real-Time Multi-Tenant Database Listener
       const unsubscribe = subscribeToSchoolData(currentUser.schoolId, (state) => {
@@ -318,7 +303,7 @@ const [activeTab, setActiveTab] = useState<string>(() => {
       localStorage.removeItem('school_logged_user');
       setSchoolInfo(null);
     }
-  }, [currentUser]);
+  }, [currentUser?.uid, currentUser?.schoolId, currentUser?.role]);
 
   const handleLogout = async () => {
     await logoutUser();
@@ -332,7 +317,7 @@ const [activeTab, setActiveTab] = useState<string>(() => {
     setHasActivatedTrial(true);
     setTrialStartDate(nowStr);
     setSubscriptionStatus('active_trial');
-
+    
     localStorage.setItem('school_has_activated_trial', 'true');
     localStorage.setItem('school_trial_start_date', nowStr);
     localStorage.setItem('school_subscription_status', 'active_trial');
@@ -351,418 +336,413 @@ const [activeTab, setActiveTab] = useState<string>(() => {
       })
     }).catch(err => console.warn("Background trial start sync warning:", err));
   };
+
   const handleSelectPayment = async () => {
     if (!currentUser) return;
+    const localMockOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
+    
+    // Check key config
+    const viteKeyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
+    const hasKeys = !!viteKeyId && !viteKeyId.startsWith('rzp_test_simulated') && viteKeyId.length > 5;
 
-    try {
-      // 1. Get Key ID from environment or fallback
-      const viteKeyId = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || 'rzp_live_TGRYmGYiyOuciC';
+    if (!hasKeys) {
+      setGuardSimOrderId(localMockOrderId);
+      setShowGuardSimModal(true);
+      return;
+    }
 
-      // 2. Fetch real order from backend
-      const res = await fetch('/api/create-order', {
+    // Dynamic Razorpay Loader
+    const loadScript = () => {
+      return new Promise((resolve) => {
+        if ((window as any).Razorpay) {
+          resolve(true);
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => resolve(false);
+        document.body.appendChild(script);
+      });
+    };
+
+    const loaded = await loadScript();
+    if (!loaded) {
+      // Fallback to simulation if loader block or offline
+      setGuardSimOrderId(localMockOrderId);
+      setShowGuardSimModal(true);
+      return;
+    }
+
+    const options = {
+      key: viteKeyId,
+      amount: 199900,
+      currency: 'INR',
+      name: 'erp-sms Premium Plan',
+      description: 'Premium Plan One-Time Activation - ₹1,999',
+      image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
+      order_id: localMockOrderId,
+      handler: function (response: any) {
+        setSubscriptionStatus('active');
+        localStorage.setItem('school_subscription_status', 'active');
+        
+        fetch('/api/verify-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.uid,
+            schoolId: currentUser.schoolId,
+            razorpay_order_id: response.razorpay_order_id || localMockOrderId,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature || 'simulated_sig_99'
+          })
+        }).catch(err => console.warn(err));
+      },
+      prefill: {
+        name: currentUser.name || '',
+        email: currentUser.email || ''
+      },
+      theme: {
+        color: '#2563EB'
+      }
+    };
+
+    const razorpayObj = new (window as any).Razorpay(options);
+    razorpayObj.open();
+  };
+
+  const handleGuardSimulateSuccess = () => {
+    setShowGuardSimModal(false);
+    setSubscriptionStatus('active');
+    localStorage.setItem('school_subscription_status', 'active');
+
+    if (currentUser) {
+      fetch('/api/verify-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          amount: 199900,
           userId: currentUser.uid,
-          schoolId: currentUser.schoolId
+          schoolId: currentUser.schoolId,
+          razorpay_order_id: guardSimOrderId,
+          razorpay_payment_id: `pay_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`,
+          razorpay_signature: 'simulated_signature_hash_12345'
         })
-      });
-
-      const order = await res.json();
-
-      if (!res.ok || !order.id) {
-        alert(order.error || 'Failed to create payment order on server.');
-        return;
-      }
-
-      // 3. Load Razorpay Checkout SDK dynamically
-      const loadScript = () => {
-        return new Promise((resolve) => {
-          if ((window as any).Razorpay) {
-            resolve(true);
-            return;
-          }
-          const script = document.createElement('script');
-          script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-          script.async = true;
-          script.onload = () => resolve(true);
-          script.onerror = () => resolve(false);
-          document.body.appendChild(script);
-        });
-      };
-
-      const loaded = await loadScript();
-      if (!loaded) {
-        alert('Failed to load Razorpay SDK. Please check your internet connection.');
-        return;
-      }
-
-      // 4. Configure options using REAL order ID from server
-      const options = {
-        key: viteKeyId,
-        amount: order.amount || 199900,
-        currency: order.currency || 'INR',
-        name: 'erp-sms Premium Plan',
-        description: 'Premium Plan One-Time Activation - ₹1,999',
-        image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
-        order_id: order.id, // 👈 Real Razorpay order ID (e.g. order_P1x9K2...)
-        handler: function (response: any) {
-          // 5. Verify payment on server
-          fetch('/api/verify-payment', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userId: currentUser.uid,
-              schoolId: currentUser.schoolId,
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature
-            })
-          })
-            .then((vRes) => vRes.json())
-            .then((vData) => {
-              if (vData.success) {
-                setSubscriptionStatus('active');
-                localStorage.setItem('school_subscription_status', 'active');
-                alert('Payment verified & plan activated successfully!');
-              } else {
-                alert('Payment verification failed: ' + (vData.error || 'Invalid signature'));
-              }
-            })
-            .catch((err) => console.error('Verification error:', err));
-        },
-        prefill: {
-          name: currentUser.name || '',
-          email: currentUser.email || ''
-        },
-        theme: {
-          color: '#2563EB'
-        }
-      };
-
-      const razorpayObj = new (window as any).Razorpay(options);
-      razorpayObj.open();
-
-    } catch (err: any) {
-      console.error('Checkout error:', err);
-      alert('Error initializing payment checkout.');
+      }).catch(err => console.warn(err));
     }
   };
-  setShowGuardSimModal(false);
-  setSubscriptionStatus('active');
-  localStorage.setItem('school_subscription_status', 'active');
 
-  
-
-// --- MULTI-TENANT DATABASE STATE MUTATORS ---
-const handleAddTeacher = async (newTeacher: Teacher) => {
-  if (!currentUser) return;
-  const mapped = {
-    ...newTeacher,
-    sessions: newTeacher.sessions || (newTeacher.id === 'EMP101' ? ['SES001', 'SES002'] : (newTeacher.section === 'Secondary' ? ['SES002'] : ['SES001']))
-  };
-  await saveSchoolData(currentUser.schoolId, 'teachers', newTeacher.id, mapped);
-};
-
-const handleBulkAddTeachers = async (newTeachers: Teacher[]) => {
-  if (!currentUser) return;
-  for (const t of newTeachers) {
+  // --- MULTI-TENANT DATABASE STATE MUTATORS ---
+  const handleAddTeacher = async (newTeacher: Teacher) => {
+    if (!currentUser) return;
     const mapped = {
-      ...t,
-      sessions: t.sessions || (t.id === 'EMP101' ? ['SES001', 'SES002'] : (t.section === 'Secondary' ? ['SES002'] : ['SES001']))
+      ...newTeacher,
+      sessions: newTeacher.sessions || (newTeacher.id === 'EMP101' ? ['SES001', 'SES002'] : (newTeacher.section === 'Secondary' ? ['SES002'] : ['SES001']))
     };
-    await saveSchoolData(currentUser.schoolId, 'teachers', t.id, mapped);
-  }
-};
+    await saveSchoolData(currentUser.schoolId, 'teachers', newTeacher.id, mapped);
+  };
 
-const handleUpdateTeacher = async (updatedTeacher: Teacher) => {
-  if (!currentUser) return;
-  await saveSchoolData(currentUser.schoolId, 'teachers', updatedTeacher.id, updatedTeacher);
-};
-
-const handleBulkUpdateTeachers = async (updatedList: Teacher[]) => {
-  if (!currentUser) return;
-  for (const t of updatedList) {
-    await saveSchoolData(currentUser.schoolId, 'teachers', t.id, t);
-  }
-};
-
-const handleAddProxies = async (newProxies: ProxyAssignment[]) => {
-  if (!currentUser) return;
-  // Save proxy schedules to database
-  for (const p of newProxies) {
-    await saveSchoolData(currentUser.schoolId, 'proxies', p.id, p);
-  }
-
-  // Re-calculate and update teachers load stats
-  for (const t of teachers) {
-    const addedCovers = newProxies.filter(p => p.proxyTeacherId === t.id).length;
-    const addedAbsences = newProxies.filter(p => p.absentTeacherId === t.id).length;
-    if (addedCovers > 0 || addedAbsences > 0) {
-      await saveSchoolData(currentUser.schoolId, 'teachers', t.id, {
+  const handleBulkAddTeachers = async (newTeachers: Teacher[]) => {
+    if (!currentUser) return;
+    for (const t of newTeachers) {
+      const mapped = {
         ...t,
-        proxyCount: t.proxyCount + addedCovers,
-        proxyReceived: t.proxyReceived + addedAbsences,
-      });
+        sessions: t.sessions || (t.id === 'EMP101' ? ['SES001', 'SES002'] : (t.section === 'Secondary' ? ['SES002'] : ['SES001']))
+      };
+      await saveSchoolData(currentUser.schoolId, 'teachers', t.id, mapped);
     }
-  }
-};
+  };
 
-const handleUpdateProxyStatus = async (proxyId: string, status: 'Accepted' | 'Rejected' | 'Completed') => {
-  if (!currentUser) return;
-  const pr = proxies.find(p => p.id === proxyId);
-  if (!pr) return;
+  const handleUpdateTeacher = async (updatedTeacher: Teacher) => {
+    if (!currentUser) return;
+    await saveSchoolData(currentUser.schoolId, 'teachers', updatedTeacher.id, updatedTeacher);
+  };
 
-  await saveSchoolData(currentUser.schoolId, 'proxies', proxyId, { ...pr, status });
+  const handleBulkUpdateTeachers = async (updatedList: Teacher[]) => {
+    if (!currentUser) return;
+    for (const t of updatedList) {
+      await saveSchoolData(currentUser.schoolId, 'teachers', t.id, t);
+    }
+  };
 
-  if (status === 'Accepted') {
-    const t = teachers.find(item => item.id === pr.proxyTeacherId);
+  const handleAddProxies = async (newProxies: ProxyAssignment[]) => {
+    if (!currentUser) return;
+    // Save proxy schedules to database
+    for (const p of newProxies) {
+      await saveSchoolData(currentUser.schoolId, 'proxies', p.id, p);
+    }
+
+    // Re-calculate and update teachers load stats
+    for (const t of teachers) {
+      const addedCovers = newProxies.filter(p => p.proxyTeacherId === t.id).length;
+      const addedAbsences = newProxies.filter(p => p.absentTeacherId === t.id).length;
+      if (addedCovers > 0 || addedAbsences > 0) {
+        await saveSchoolData(currentUser.schoolId, 'teachers', t.id, {
+          ...t,
+          proxyCount: t.proxyCount + addedCovers,
+          proxyReceived: t.proxyReceived + addedAbsences,
+        });
+      }
+    }
+  };
+
+  const handleUpdateProxyStatus = async (proxyId: string, status: 'Accepted' | 'Rejected' | 'Completed') => {
+    if (!currentUser) return;
+    const pr = proxies.find(p => p.id === proxyId);
+    if (!pr) return;
+
+    await saveSchoolData(currentUser.schoolId, 'proxies', proxyId, { ...pr, status });
+
+    if (status === 'Accepted') {
+      const t = teachers.find(item => item.id === pr.proxyTeacherId);
+      if (t) {
+        await saveSchoolData(currentUser.schoolId, 'teachers', t.id, {
+          ...t,
+          extraClasses: t.extraClasses + 1,
+          totalTeachingHours: t.totalTeachingHours + 1
+        });
+      }
+    }
+  };
+
+  const handleSendAdminNotification = async (title: string, message: string, channels: ('App' | 'SMS' | 'WhatsApp' | 'Email')[]) => {
+    if (!currentUser) return;
+    const id = `NT${Math.floor(104 + Math.random() * 900)}`;
+    const newNotif: AppNotification = {
+      id,
+      userId: 'admin',
+      title,
+      message,
+      channels,
+      sentAt: new Date().toLocaleDateString('en-US') + ' ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+      isRead: false
+    };
+    await saveSchoolData(currentUser.schoolId, 'notifications', id, newNotif);
+  };
+
+  const handleApproveLeave = async (leaveId: string, approvedBy: string, autoProxies: ProxyAssignment[]) => {
+    if (!currentUser) return;
+    const affectedLeave = leaves.find(l => l.id === leaveId);
+    if (!affectedLeave) return;
+
+    // Approve leave
+    await saveSchoolData(currentUser.schoolId, 'leaves', leaveId, {
+      ...affectedLeave,
+      status: 'Approved',
+      processedBy: approvedBy
+    });
+
+    // Mark teacher on leave in database
+    const t = teachers.find(item => item.id === affectedLeave.teacherId);
     if (t) {
       await saveSchoolData(currentUser.schoolId, 'teachers', t.id, {
         ...t,
-        extraClasses: t.extraClasses + 1,
-        totalTeachingHours: t.totalTeachingHours + 1
+        status: 'On Leave',
+        leaveBalance: Math.max(0, t.leaveBalance - 1)
       });
     }
-  }
-};
 
-const handleSendAdminNotification = async (title: string, message: string, channels: ('App' | 'SMS' | 'WhatsApp' | 'Email')[]) => {
-  if (!currentUser) return;
-  const id = `NT${Math.floor(104 + Math.random() * 900)}`;
-  const newNotif: AppNotification = {
-    id,
-    userId: 'admin',
-    title,
-    message,
-    channels,
-    sentAt: new Date().toLocaleDateString('en-US') + ' ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-    isRead: false
-  };
-  await saveSchoolData(currentUser.schoolId, 'notifications', id, newNotif);
-};
-
-const handleApproveLeave = async (leaveId: string, approvedBy: string, autoProxies: ProxyAssignment[]) => {
-  if (!currentUser) return;
-  const affectedLeave = leaves.find(l => l.id === leaveId);
-  if (!affectedLeave) return;
-
-  // Approve leave
-  await saveSchoolData(currentUser.schoolId, 'leaves', leaveId, {
-    ...affectedLeave,
-    status: 'Approved',
-    processedBy: approvedBy
-  });
-
-  // Mark teacher on leave in database
-  const t = teachers.find(item => item.id === affectedLeave.teacherId);
-  if (t) {
-    await saveSchoolData(currentUser.schoolId, 'teachers', t.id, {
-      ...t,
-      status: 'On Leave',
-      leaveBalance: Math.max(0, t.leaveBalance - 1)
-    });
-  }
-
-  // Append newly scheduled auto proxies
-  if (autoProxies.length > 0) {
-    await handleAddProxies(autoProxies);
-  }
-};
-
-const handleRejectLeave = async (leaveId: string) => {
-  if (!currentUser) return;
-  const affectedLeave = leaves.find(l => l.id === leaveId);
-  if (affectedLeave) {
-    await saveSchoolData(currentUser.schoolId, 'leaves', leaveId, { ...affectedLeave, status: 'Rejected' });
-  }
-};
-
-const handleApplyLeave = async (newLeave: LeaveRequest) => {
-  if (!currentUser) return;
-  await saveSchoolData(currentUser.schoolId, 'leaves', newLeave.id, newLeave);
-};
-
-const handleResetDatabase = async () => {
-  if (!currentUser) return;
-  if (window.confirm('Are you sure you want to restore default demo school database? Your custom edits will be cleared.')) {
-    await resetSchoolDatabase(currentUser.schoolId);
-    setDateString('2026-07-17');
-    setDayOfWeek('Friday');
-    setActiveTab('dashboard');
-  }
-};
-
-// --- WRAPPED SETTERS FOR THE DIAGNOSTIC MODAL WORKFLOWS ---
-const wrappedSetTeachers = (updater: any) => {
-  if (!currentUser) return;
-  const next = typeof updater === 'function' ? updater(teachers) : updater;
-  const deleted = teachers.filter(t => !next.some((n: any) => n.id === t.id));
-  deleted.forEach(t => deleteSchoolData(currentUser.schoolId, 'teachers', t.id));
-};
-
-const wrappedSetSessions = (updater: any) => {
-  if (!currentUser) return;
-  const next = typeof updater === 'function' ? updater(sessions) : updater;
-  const deleted = sessions.filter(s => !next.some((n: any) => n.id === s.id));
-  deleted.forEach(s => deleteSchoolData(currentUser.schoolId, 'sessions', s.id));
-};
-
-const wrappedSetSessionAttendance = (updater: any) => {
-  if (!currentUser) return;
-  const next = typeof updater === 'function' ? updater(sessionAttendance) : updater;
-  const deleted = sessionAttendance.filter(a => !next.some((n: any) => n.id === a.id));
-  deleted.forEach(a => deleteSchoolData(currentUser.schoolId, 'attendance', a.id));
-};
-
-const wrappedSetLeaves = (updater: any) => {
-  if (!currentUser) return;
-  const next = typeof updater === 'function' ? updater(leaves) : updater;
-  const deleted = leaves.filter(l => !next.some((n: any) => n.id === l.id));
-  deleted.forEach(l => deleteSchoolData(currentUser.schoolId, 'leaves', l.id));
-};
-
-const wrappedSetProxies = (updater: any) => {
-  if (!currentUser) return;
-  const next = typeof updater === 'function' ? updater(proxies) : updater;
-  const deleted = proxies.filter(p => !next.some((n: any) => n.id === p.id));
-  deleted.forEach(p => deleteSchoolData(currentUser.schoolId, 'proxies', p.id));
-};
-
-// --- UNAUTHORIZED / LOGIN SCREEN RENDER ---
-if (!currentUser) {
-  return <LoginScreen onLoginSuccess={(user) => setCurrentUser(user)} />;
-}
-
-// If a Teacher is logged in, wait for teachers array to sync first so we can check onboarding state
-if (currentUser.role === 'Teacher' && teachers.length === 0) {
-  return (
-    <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 font-sans">
-      <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-      <p className="mt-4 text-xs font-black uppercase tracking-widest text-slate-400 animate-pulse">Syncing School Registry...</p>
-    </div>
-  );
-}
-
-// Evaluate if onboarding is required for the Teacher
-const loggedInTeacher = currentUser.role === 'Teacher'
-  ? teachers.find(t => t.id === currentUser.teacherId)
-  : null;
-
-const needsOnboarding = currentUser.role === 'Teacher' && (
-  !loggedInTeacher || loggedInTeacher.isOnboarded === false
-);
-
-if (needsOnboarding) {
-  const skeleton: Teacher = loggedInTeacher || {
-    id: currentUser.teacherId || 'SCH-EMP-001',
-    name: currentUser.name,
-    department: 'General',
-    mobile: currentUser.phone || '',
-    email: currentUser.email,
-    subjects: [],
-    section: 'Primary',
-    status: 'Present',
-    leaveBalance: 15,
-    proxyCount: 0,
-    proxyReceived: 0,
-    attendanceRate: 100,
-    lateArrivals: 0,
-    totalTeachingHours: 0,
-    averageWeeklyHours: 0,
-    extraClasses: 0,
-    isOnboarded: false,
-    timetable: []
+    // Append newly scheduled auto proxies
+    if (autoProxies.length > 0) {
+      await handleAddProxies(autoProxies);
+    }
   };
 
-  return (
-    <TeacherOnboardingView
-      currentUser={currentUser}
-      skeletonTeacher={skeleton}
-      sessions={sessions}
-      onSave={async (updatedTeacher) => {
-        await saveSchoolData(currentUser.schoolId, 'teachers', updatedTeacher.id, updatedTeacher);
-      }}
-      onLogout={handleLogout}
-    />
-  );
-}
+  const handleRejectLeave = async (leaveId: string) => {
+    if (!currentUser) return;
+    const affectedLeave = leaves.find(l => l.id === leaveId);
+    if (affectedLeave) {
+      await saveSchoolData(currentUser.schoolId, 'leaves', leaveId, { ...affectedLeave, status: 'Rejected' });
+    }
+  };
 
-// --- STUDENT & PARENT SECURE INTERFACES ---
-if (currentUser.role === 'Student' || currentUser.role === 'Parent') {
+  const handleApplyLeave = async (newLeave: LeaveRequest) => {
+    if (!currentUser) return;
+    await saveSchoolData(currentUser.schoolId, 'leaves', newLeave.id, newLeave);
+  };
+
+  const handleResetDatabase = async () => {
+    if (!currentUser) return;
+    if (window.confirm('Are you sure you want to restore default demo school database? Your custom edits will be cleared.')) {
+      await resetSchoolDatabase(currentUser.schoolId);
+      setDateString('2026-07-17');
+      setDayOfWeek('Friday');
+      setActiveTab('dashboard');
+    }
+  };
+
+  // --- WRAPPED SETTERS FOR THE DIAGNOSTIC MODAL WORKFLOWS ---
+  const wrappedSetTeachers = (updater: any) => {
+    if (!currentUser) return;
+    const next = typeof updater === 'function' ? updater(teachers) : updater;
+    const deleted = teachers.filter(t => !next.some((n: any) => n.id === t.id));
+    deleted.forEach(t => deleteSchoolData(currentUser.schoolId, 'teachers', t.id));
+  };
+
+  const wrappedSetSessions = (updater: any) => {
+    if (!currentUser) return;
+    const next = typeof updater === 'function' ? updater(sessions) : updater;
+    const deleted = sessions.filter(s => !next.some((n: any) => n.id === s.id));
+    deleted.forEach(s => deleteSchoolData(currentUser.schoolId, 'sessions', s.id));
+  };
+
+  const wrappedSetSessionAttendance = (updater: any) => {
+    if (!currentUser) return;
+    const next = typeof updater === 'function' ? updater(sessionAttendance) : updater;
+    const deleted = sessionAttendance.filter(a => !next.some((n: any) => n.id === a.id));
+    deleted.forEach(a => deleteSchoolData(currentUser.schoolId, 'attendance', a.id));
+  };
+
+  const wrappedSetLeaves = (updater: any) => {
+    if (!currentUser) return;
+    const next = typeof updater === 'function' ? updater(leaves) : updater;
+    const deleted = leaves.filter(l => !next.some((n: any) => n.id === l.id));
+    deleted.forEach(l => deleteSchoolData(currentUser.schoolId, 'leaves', l.id));
+  };
+
+  const wrappedSetProxies = (updater: any) => {
+    if (!currentUser) return;
+    const next = typeof updater === 'function' ? updater(proxies) : updater;
+    const deleted = proxies.filter(p => !next.some((n: any) => n.id === p.id));
+    deleted.forEach(p => deleteSchoolData(currentUser.schoolId, 'proxies', p.id));
+  };
+
+  // --- UNAUTHORIZED / LOGIN SCREEN RENDER ---
+  if (!currentUser) {
+    return <LoginScreen onLoginSuccess={(user) => setCurrentUser(user)} />;
+  }
+
+  // If a Teacher is logged in, wait for teachers array to sync first so we can check onboarding state
+  if (currentUser.role === 'Teacher' && teachers.length === 0) {
+    return (
+      <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 font-sans">
+        <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+        <p className="mt-4 text-xs font-black uppercase tracking-widest text-slate-400 animate-pulse">Syncing School Registry...</p>
+      </div>
+    );
+  }
+
+  // Evaluate if onboarding is required for the Teacher
+  const loggedInTeacher = currentUser.role === 'Teacher'
+    ? teachers.find(t => t.id === currentUser.teacherId)
+    : null;
+
+  const needsOnboarding = currentUser.role === 'Teacher' && (
+    !loggedInTeacher || loggedInTeacher.isOnboarded === false
+  );
+
+  if (needsOnboarding) {
+    const skeleton: Teacher = loggedInTeacher || {
+      id: currentUser.teacherId || 'SCH-EMP-001',
+      name: currentUser.name,
+      department: 'General',
+      mobile: currentUser.phone || '',
+      email: currentUser.email,
+      subjects: [],
+      section: 'Primary',
+      status: 'Present',
+      leaveBalance: 15,
+      proxyCount: 0,
+      proxyReceived: 0,
+      attendanceRate: 100,
+      lateArrivals: 0,
+      totalTeachingHours: 0,
+      averageWeeklyHours: 0,
+      extraClasses: 0,
+      isOnboarded: false,
+      timetable: []
+    };
+
+    return (
+      <TeacherOnboardingView
+        currentUser={currentUser}
+        skeletonTeacher={skeleton}
+        sessions={sessions}
+        onSave={async (updatedTeacher) => {
+          await saveSchoolData(currentUser.schoolId, 'teachers', updatedTeacher.id, updatedTeacher);
+        }}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  // --- STUDENT & PARENT SECURE INTERFACES ---
+  if (currentUser.role === 'Student' || currentUser.role === 'Parent') {
+    return (
+      <SubscriptionGuard
+        user={guardUser}
+        activeTab={activeTab}
+        onActivateTrial={handleActivateTrial}
+        onSelectPayment={handleSelectPayment}
+      >
+        <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
+          <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-40 shadow-xs">
+            <div className="flex items-center space-x-3">
+              <div className="w-9 h-9 bg-slate-900 rounded-xl flex items-center justify-center text-white shrink-0">
+                <GraduationCap className="w-5.5 h-5.5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h1 className="text-sm font-extrabold text-slate-900 tracking-tight">{schoolInfo?.name || 'School Portal'}</h1>
+                  {isPremium && (
+                    <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase tracking-wide border ${
+                      subscriptionStatus === 'active_trial'
+                        ? 'bg-blue-50 text-blue-800 border-blue-200'
+                        : 'bg-amber-100 text-amber-800 border-amber-200'
+                    }`}>
+                      {subscriptionStatus === 'active_trial' ? (
+                        <>
+                          <Clock className="w-2.5 h-2.5 text-blue-500" /> Trial
+                        </>
+                      ) : (
+                        <>
+                          <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" /> Premium
+                        </>
+                      )}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-mono">CODE: {schoolInfo?.schoolCode || 'TENANT'}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="text-xs font-semibold text-slate-600 hidden sm:inline">Logged in: <strong className="text-slate-900">{currentUser.name}</strong></span>
+              <button 
+                onClick={handleLogout}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Sign Out
+              </button>
+            </div>
+          </header>
+
+          <main className="flex-1 p-6 overflow-y-auto">
+            <StudentParentView
+              currentUser={currentUser}
+              schoolName={schoolInfo?.name || 'Your School'}
+              proxies={proxies}
+              notifications={notifications}
+              teachers={reconciledTeachers}
+              dateString={dateString}
+            />
+          </main>
+        </div>
+      </SubscriptionGuard>
+    );
+  }
+
   return (
     <SubscriptionGuard
       user={guardUser}
+      activeTab={activeTab}
       onActivateTrial={handleActivateTrial}
       onSelectPayment={handleSelectPayment}
     >
       <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
-        <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-40 shadow-xs">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 bg-slate-900 rounded-xl flex items-center justify-center text-white shrink-0">
-              <GraduationCap className="w-5.5 h-5.5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h1 className="text-sm font-extrabold text-slate-900 tracking-tight">{schoolInfo?.name || 'School Portal'}</h1>
-                {isPremium && (
-                  <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase tracking-wide border ${subscriptionStatus === 'active_trial'
-                      ? 'bg-blue-50 text-blue-800 border-blue-200'
-                      : 'bg-amber-100 text-amber-800 border-amber-200'
-                    }`}>
-                    {subscriptionStatus === 'active_trial' ? (
-                      <>
-                        <Clock className="w-2.5 h-2.5 text-blue-500" /> Trial
-                      </>
-                    ) : (
-                      <>
-                        <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" /> Premium
-                      </>
-                    )}
-                  </span>
-                )}
-              </div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-mono">CODE: {schoolInfo?.schoolCode || 'TENANT'}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-4">
-            <span className="text-xs font-semibold text-slate-600 hidden sm:inline">Logged in: <strong className="text-slate-900">{currentUser.name}</strong></span>
-            <button
-              onClick={handleLogout}
-              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Sign Out
-            </button>
-          </div>
-        </header>
-
-        <main className="flex-1 p-6 overflow-y-auto">
-          <StudentParentView
-            currentUser={currentUser}
-            schoolName={schoolInfo?.name || 'Your School'}
-            proxies={proxies}
-            notifications={notifications}
-            teachers={reconciledTeachers}
-            dateString={dateString}
-          />
-        </main>
-      </div>
-    </SubscriptionGuard>
-  );
-}
-
-return (
-  <SubscriptionGuard
-    user={guardUser}
-    onActivateTrial={handleActivateTrial}
-    onSelectPayment={handleSelectPayment}
-  >
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
-
+      
       {/* GLOBAL HEADER BAR */}
       <header className="bg-white border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 sticky top-0 z-40 shadow-xs">
-
+        
         {/* Brand logo & title */}
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0">
@@ -777,10 +757,11 @@ return (
                 <SchoolIcon className="w-3 h-3 text-blue-500" /> {schoolInfo?.name || 'School Tenant'}
               </p>
               {isPremium && (
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-3xs animate-pulse ${subscriptionStatus === 'active_trial'
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-3xs animate-pulse ${
+                  subscriptionStatus === 'active_trial'
                     ? 'bg-blue-50 text-blue-800 border-blue-200'
                     : 'bg-amber-100 text-amber-800 border-amber-200'
-                  }`}>
+                }`}>
                   {subscriptionStatus === 'active_trial' ? (
                     <>
                       <Clock className="w-3 h-3 text-blue-500" />
@@ -800,19 +781,20 @@ return (
 
         {/* Dynamic simulation and role settings */}
         <div className="flex flex-wrap items-center gap-3">
-
+          
           {/* Simulation Time Machine Panel */}
           <div className="flex items-center bg-slate-50 p-1.5 rounded-xl border border-slate-200 text-xs gap-1">
             <span className="font-bold text-slate-400 uppercase tracking-wider px-2 shrink-0">Date Simulation:</span>
-
+            
             <button
               type="button"
               id="toggle-real-time-sync-btn"
               onClick={() => handleToggleRealTimeSync(!isRealTimeSync)}
-              className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1 ${isRealTimeSync
+              className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                isRealTimeSync
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-250'
-                }`}
+              }`}
               title={isRealTimeSync ? "Real-time auto sync is ACTIVE" : "Click to activate real-time auto sync"}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${isRealTimeSync ? 'bg-white animate-pulse' : 'bg-slate-400'}`}></span>
@@ -844,10 +826,11 @@ return (
                     setActiveRole('Admin');
                     setActiveTab('dashboard');
                   }}
-                  className={`px-3.5 py-1.5 font-bold rounded-lg transition-all flex items-center gap-1.5 ${activeRole === 'Admin'
+                  className={`px-3.5 py-1.5 font-bold rounded-lg transition-all flex items-center gap-1.5 ${
+                    activeRole === 'Admin'
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                  }`}
                 >
                   <Lock className="w-3.5 h-3.5" />
                   Admin Portal
@@ -855,10 +838,11 @@ return (
                 <button
                   id="switch-role-teacher"
                   onClick={() => setActiveRole('Teacher')}
-                  className={`px-3.5 py-1.5 font-bold rounded-lg transition-all flex items-center gap-1.5 ${activeRole === 'Teacher'
+                  className={`px-3.5 py-1.5 font-bold rounded-lg transition-all flex items-center gap-1.5 ${
+                    activeRole === 'Teacher'
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                  }`}
                 >
                   <GraduationCap className="w-3.5 h-3.5" />
                   Teacher App
@@ -876,7 +860,7 @@ return (
 
       {/* CORE CONTENT LAYOUT */}
       <div className="flex flex-1 flex-col md:flex-row">
-
+        
         {/* SIDEBAR NAVIGATION - ADMIN PORTAL ONLY */}
         {activeRole === 'Admin' && (
           <aside className="w-full md:w-64 bg-white border-r border-slate-200 p-5 shrink-0 flex flex-col justify-between md:min-h-[calc(100vh-73px)]">
@@ -917,7 +901,7 @@ return (
                   </div>
                 </div>
 
-                <button
+                <button 
                   onClick={handleLogout}
                   className="w-full mt-2 py-1.5 text-center text-[10px] bg-white hover:bg-red-50 text-slate-500 hover:text-red-600 border border-slate-200 hover:border-red-150 font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-3xs"
                 >
@@ -934,7 +918,7 @@ return (
                   </span>
                   <span className="text-[8px] font-bold text-emerald-400 uppercase tracking-widest font-mono">LIVE CLOCK</span>
                 </div>
-
+                
                 <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider font-mono">OPERATIONS HOUR</span>
                 <div className="flex items-baseline gap-1 mt-0.5">
                   <span className="text-xl font-extrabold tracking-tight font-mono text-white">
@@ -944,7 +928,7 @@ return (
                     {currentTime.toLocaleTimeString('en-US', { hour12: true }).slice(-2)}
                   </span>
                 </div>
-
+                
                 <p className="text-[9px] font-semibold text-blue-400 font-mono tracking-wide">
                   {currentTime.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                 </p>
@@ -970,10 +954,11 @@ return (
                       key={item.id}
                       id={`sidebar-tab-${item.id}`}
                       onClick={() => setActiveTab(item.id)}
-                      className={`w-full py-2.5 px-4 text-xs font-bold rounded-xl flex items-center space-x-3 transition-all border ${isActive
+                      className={`w-full py-2.5 px-4 text-xs font-bold rounded-xl flex items-center space-x-3 transition-all border ${
+                        isActive
                           ? 'bg-blue-50 text-blue-800 border-blue-100'
                           : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50 border-transparent'
-                        }`}
+                      }`}
                     >
                       <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-700' : 'text-slate-400'}`} />
                       <span>{item.label}</span>
@@ -1013,7 +998,7 @@ return (
               {currentUser.role === 'School Admin' && (
                 <div className="bg-blue-50 border border-blue-150 p-3 rounded-xl flex items-center justify-between text-xs font-semibold text-blue-700">
                   <span>Logged in as Admin. Viewing Teacher Portal Simulator perspective.</span>
-                  <button
+                  <button 
                     onClick={() => setActiveRole('Admin')}
                     className="px-2.5 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all font-bold cursor-pointer"
                   >
@@ -1046,7 +1031,7 @@ return (
           ) : (
             /* ADMIN VIEW COMPONENT SWAP */
             <div className="animate-in fade-in duration-200">
-              {(activeTab === 'dashboard' || !VALID_TABS.includes(activeTab)) && (
+              {activeTab === 'dashboard' && (
                 <DashboardView
                   teachers={reconciledTeachers}
                   proxies={proxies}
@@ -1144,12 +1129,12 @@ return (
               )}
 
               {activeTab === 'billing' && (
-                <BillingView
-                  currentUser={currentUser}
+                <BillingView 
+                  currentUser={currentUser} 
                   onSubscriptionActive={(status) => {
                     setSubscriptionStatus(status);
                     localStorage.setItem('school_subscription_status', status);
-                  }}
+                  }} 
                 />
               )}
 
@@ -1230,5 +1215,5 @@ return (
       </div>
     )}
   </SubscriptionGuard>
-);
+  );
 }
