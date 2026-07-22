@@ -689,7 +689,14 @@ async function startServer() {
         }
       }
 
-      // 1. Create real subscription using official Razorpay SDK instance
+// 1. Initialize official Razorpay SDK instance
+      const razorpay = new Razorpay({
+        key_id: process.env.RAZORPAY_KEY_ID || '',
+        key_secret: process.env.RAZORPAY_KEY_SECRET || '',
+      });
+
+
+      // 2. Configure subscription options
       
 
       const subscriptionOptions: any = {
@@ -701,7 +708,7 @@ async function startServer() {
 
       const subscription = await razorpay.subscriptions.create(subscriptionOptions);
 
-      // 2. Save REAL subscription ID to database
+      // 3. Save REAL subscription ID to database
       if (user) {
         user.razorpay_subscription_id = subscription.id;
       }
