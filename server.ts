@@ -596,36 +596,26 @@ async function startServer() {
   });
 
   // --- RAZORPAY SUBSCRIPTION & BILLING ENDPOINTS ---
-  let razorpayClient: any = null;
   function getRazorpay(schoolId?: string): any {
-    // 1. Dynamic tenant key selection
+    let keyId = (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '').trim().replace(/^['"]|['"]$/g, '');
+    let keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim().replace(/^['"]|['"]$/g, '');
+
     if (schoolId) {
       const school = dbData.schools.find(s => s.schoolId === schoolId);
       if (school && school.custom_razorpay_key_id && school.custom_razorpay_key_secret) {
-        const kId = school.custom_razorpay_key_id.trim().replace(/^['"]|['"]$/g, '');
-        const kSecret = school.custom_razorpay_key_secret.trim().replace(/^['"]|['"]$/g, '');
-        console.log(`ℹ️ Initializing dynamic Razorpay client with custom credentials for school tenant: ${schoolId}`);
-        return new Razorpay({
-          key_id: kId,
-          key_secret: kSecret
-        });
+        keyId = school.custom_razorpay_key_id.trim().replace(/^['"]|['"]$/g, '');
+        keySecret = school.custom_razorpay_key_secret.trim().replace(/^['"]|['"]$/g, '');
       }
     }
 
-    // 2. Global fallback keys
-    const keyId = (process.env.RAZORPAY_KEY_ID || '').trim().replace(/^['"]|['"]$/g, '');
-    const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim().replace(/^['"]|['"]$/g, '');
     if (!keyId || !keySecret) {
-      throw new Error('Razorpay API keys are missing on the server. Please set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+      throw new Error('Razorpay API keys (RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET) are missing or not configured on the server. Please configure them in Settings/Secrets.');
     }
 
-    if (!razorpayClient) {
-      razorpayClient = new Razorpay({
-        key_id: keyId,
-        key_secret: keySecret
-      });
-    }
-    return razorpayClient;
+    return new Razorpay({
+      key_id: keyId,
+      key_secret: keySecret
+    });
   }
 
   // A. Create Razorpay Subscription
@@ -640,72 +630,67 @@ async function startServer() {
       const school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
 
       const trialOffsetSeconds = Math.floor((Date.now() + 7 * 24 * 60 * 60 * 1000) / 1000);
-      const hasKeys = !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
       const planId = process.env.RAZORPAY_PLAN_ID || 'plan_premium_sms';
 
-      if (hasKeys) {
-        try {
-          const rzp = getRazorpay(school?.schoolId);
-          const subscription = await rzp.subscriptions.create({
-            plan_id: planId,
-            customer_notify: 1,
-            total_count: 12,
-            start_at: trialOffsetSeconds,
-            notes: {
-              userId,
-              schoolId: school?.schoolId || ''
-            }
-          });
+      let rzp;
+      try {
+        rzp = getRazorpay(school?.schoolId);
+      } catch (keyErr: any) {
+        return res.status(400).json({
+          success: false,
+          error: keyErr.message || 'Razorpay credentials not configured.'
+        });
+      }
 
-          if (user) {
-            user.razorpay_subscription_id = subscription.id;
-            if (subscription.customer_id) {
-              user.razorpay_customer_id = subscription.customer_id as string;
-            }
+      try {
+        const subscription = await rzp.subscriptions.create({
+          plan_id: planId,
+          customer_notify: 1,
+          total_count: 12,
+          start_at: trialOffsetSeconds,
+          notes: {
+            userId,
+            schoolId: school?.schoolId || ''
           }
-          if (school) {
-            school.razorpay_subscription_id = subscription.id;
-            if (subscription.customer_id) {
-              school.razorpay_customer_id = subscription.customer_id as string;
-            }
+        });
+
+        if (user) {
+          user.razorpay_subscription_id = subscription.id;
+          if (subscription.customer_id) {
+            user.razorpay_customer_id = subscription.customer_id as string;
           }
-          saveDb();
-
-          const dynamicKeyId = (school && school.custom_razorpay_key_id)
-            ? school.custom_razorpay_key_id.trim().replace(/^['"]|['"]$/g, '')
-            : (process.env.VITE_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID);
-
-          return res.status(200).json({
-            success: true,
-            subscription_id: subscription.id,
-            razorpay_key_id: dynamicKeyId,
-            amount: 199900,
-            simulated: false
-          });
-
-        } catch (razorpayErr: any) {
-          console.log('ℹ️ Native Razorpay Subscriptions API call not completed (keys may be invalid or absent). Seamlessly activating sandbox simulator.');
         }
-      }
+        if (school) {
+          school.razorpay_subscription_id = subscription.id;
+          if (subscription.customer_id) {
+            school.razorpay_customer_id = subscription.customer_id as string;
+          }
+        }
+        saveDb();
 
-      // High-fidelity Sandbox Simulation Fallback Mode
-      const simulatedSubId = `sub_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-      if (user) {
-        user.razorpay_subscription_id = simulatedSubId;
-      }
-      if (school) {
-        school.razorpay_subscription_id = simulatedSubId;
-      }
-      saveDb();
+        const dynamicKeyId = (school && school.custom_razorpay_key_id)
+          ? school.custom_razorpay_key_id.trim().replace(/^['"]|['"]$/g, '')
+          : (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID);
 
-      return res.status(200).json({
-        success: true,
-        subscription_id: simulatedSubId,
-        razorpay_key_id: process.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_simulated12345',
-        amount: 199900,
-        simulated: true,
-        warning: 'Running in high-fidelity sandbox simulation mode. Please configure live credentials in .env.'
-      });
+        return res.status(200).json({
+          success: true,
+          subscription_id: subscription.id,
+          razorpay_key_id: dynamicKeyId,
+          amount: 199900
+        });
+
+      } catch (razorpayErr: any) {
+        const errDetail = razorpayErr?.error?.description || razorpayErr?.message || 'Razorpay subscription creation failed.';
+        console.error('Razorpay subscription error:', errDetail);
+        let userFriendlyError = `Razorpay API Error: ${errDetail}`;
+        if (errDetail.toLowerCase().includes('authentication failed')) {
+          userFriendlyError = 'Razorpay Authentication Failed: The configured RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is invalid or mismatched. Please verify your credentials under Settings/Secrets.';
+        }
+        return res.status(400).json({
+          success: false,
+          error: userFriendlyError
+        });
+      }
 
     } catch (err: any) {
       console.error('Error generating subscription:', err);
@@ -716,7 +701,7 @@ async function startServer() {
     }
   });
 
-  // B. Verify Razorpay Payment Signature
+  // B. Verify Razorpay Payment Signature for Subscription
   app.post('/api/billing/verify-payment', async (req, res) => {
     try {
       const { userId, schoolId, razorpay_payment_id, razorpay_subscription_id, razorpay_signature } = req.body;
@@ -724,26 +709,26 @@ async function startServer() {
         return res.status(400).json({ success: false, error: 'Missing userId parameter.' });
       }
 
+      if (!razorpay_payment_id || !razorpay_subscription_id || !razorpay_signature) {
+        return res.status(400).json({ success: false, error: 'Missing required signature verification fields.' });
+      }
+
       let user = dbData.users.find(u => u.uid === userId);
       let school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
 
-      const isSimulated = !razorpay_signature || razorpay_subscription_id?.startsWith('sub_sim_');
+      const secret = (process.env.RAZORPAY_KEY_SECRET || school?.custom_razorpay_key_secret || '').trim().replace(/^['"]|['"]$/g, '');
+      if (!secret) {
+        return res.status(500).json({ success: false, error: 'Razorpay secret key configuration is missing on the server.' });
+      }
 
-      if (!isSimulated) {
-        const secret = process.env.RAZORPAY_KEY_SECRET;
-        if (!secret) {
-          return res.status(500).json({ success: false, error: 'Razorpay secret key configuration is missing.' });
-        }
+      const text = `${razorpay_payment_id}|${razorpay_subscription_id}`;
+      const generatedSignature = crypto
+        .createHmac('sha256', secret)
+        .update(text)
+        .digest('hex');
 
-        const text = `${razorpay_payment_id}|${razorpay_subscription_id}`;
-        const generatedSignature = crypto
-          .createHmac('sha256', secret)
-          .update(text)
-          .digest('hex');
-
-        if (generatedSignature !== razorpay_signature) {
-          return res.status(400).json({ success: false, error: 'Security alert: Razorpay signature verification failed.' });
-        }
+      if (generatedSignature !== razorpay_signature) {
+        return res.status(400).json({ success: false, error: 'Security alert: Razorpay signature verification failed.' });
       }
 
       const isTrialSelected = req.body.isTrial !== false;
@@ -759,7 +744,7 @@ async function startServer() {
           passwordHash: '',
           name: 'Institution Member',
           role: 'School Admin',
-          schoolId: schoolId || `SCH_SIM_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+          schoolId: schoolId || `SCH_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
           createdAt: new Date().toISOString()
         };
         dbData.users.push(user);
@@ -768,8 +753,8 @@ async function startServer() {
       if (!school && user.schoolId) {
         school = {
           schoolId: user.schoolId,
-          name: 'Simulated School',
-          schoolCode: 'SIMULATED',
+          name: 'Partner Institution',
+          schoolCode: 'PARTNER',
           createdAt: new Date().toISOString()
         };
         dbData.schools.push(school);
@@ -826,7 +811,7 @@ async function startServer() {
           passwordHash: '',
           name: 'Institution Member',
           role: 'School Admin',
-          schoolId: schoolId || `SCH_SIM_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+          schoolId: schoolId || `SCH_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
           createdAt: new Date().toISOString()
         };
         dbData.users.push(user);
@@ -841,10 +826,7 @@ async function startServer() {
 
       const schoolKeyId = (school && school.custom_razorpay_key_id)
         ? school.custom_razorpay_key_id.trim().replace(/^['"]|['"]$/g, '')
-        : (process.env.VITE_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || null);
-
-      const hasKeys = !!(schoolKeyId && (school?.custom_razorpay_key_secret || process.env.RAZORPAY_KEY_SECRET));
-      const isSimulatedKey = !hasKeys || schoolKeyId?.startsWith('rzp_test_simulated');
+        : (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || null);
 
       return res.status(200).json({
         success: true,
@@ -853,8 +835,7 @@ async function startServer() {
         subscription_status: status,
         trial_start: trialStart,
         trial_end: trialEnd,
-        razorpay_key_id: schoolKeyId,
-        simulated: isSimulatedKey
+        razorpay_key_id: schoolKeyId
       });
 
     } catch (err: any) {
@@ -863,17 +844,15 @@ async function startServer() {
         success: true,
         subscription_status: 'unsubscribed',
         trial_start: null,
-        trial_end: null,
-        simulated: true,
-        stripe_error: true // backward compatibility or indicators
+        trial_end: null
       });
     }
   });
 
   // --- RAZORPAY STANDARD WEB CHECKOUT ENDPOINTS ---
 
-  // 1. Create Order
-  app.post('/api/create-order', async (req, res) => {
+  // Handler for Create Order (Supports both /api/create-order and /api/razorpay/create-order)
+  const handleCreateOrder = async (req: express.Request, res: express.Response) => {
     try {
       const { amount, currency, receipt, schoolId, userId } = req.body;
       if (!amount) {
@@ -885,40 +864,23 @@ async function startServer() {
         return res.status(400).json({ success: false, error: 'Minimum amount must be 100 paise (₹1).' });
       }
 
-      // Determine keyId/keySecret to verify if credentials are configured (dynamically or globally)
       let resolvedSchoolId = schoolId;
       if (!resolvedSchoolId && userId) {
         const user = dbData.users.find(u => u.uid === userId);
         if (user) resolvedSchoolId = user.schoolId;
       }
 
-      let keyId = process.env.RAZORPAY_KEY_ID;
-      let keySecret = process.env.RAZORPAY_KEY_SECRET;
-      
-      if (resolvedSchoolId) {
-        const school = dbData.schools.find(s => s.schoolId === resolvedSchoolId);
-        if (school && school.custom_razorpay_key_id && school.custom_razorpay_key_secret) {
-          keyId = school.custom_razorpay_key_id;
-          keySecret = school.custom_razorpay_key_secret;
-        }
-      }
-
-      // If keys are missing, seamlessly fall back to high-fidelity sandbox order simulator
-      if (!keyId || !keySecret) {
-        console.log('ℹ️ Razorpay credentials not configured. Seamlessly activating sandbox order simulator.');
-        const simulatedOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-        return res.status(200).json({
-          success: true,
-          order_id: simulatedOrderId,
-          amount: amountVal,
-          currency: currency || 'INR',
-          simulated: true,
-          warning: 'Running in sandbox simulation mode. Credentials not configured.'
+      let rzp;
+      try {
+        rzp = getRazorpay(resolvedSchoolId);
+      } catch (keyErr: any) {
+        return res.status(400).json({
+          success: false,
+          error: keyErr.message || 'Razorpay API keys are missing on the server. Please add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Settings/Secrets.'
         });
       }
 
       try {
-        const rzp = getRazorpay(resolvedSchoolId);
         const order = await rzp.orders.create({
           amount: amountVal,
           currency: currency || 'INR',
@@ -933,85 +895,70 @@ async function startServer() {
           success: true,
           order_id: order.id,
           amount: order.amount,
-          currency: order.currency,
-          simulated: false
+          currency: order.currency
         });
       } catch (rzpErr: any) {
-        console.warn('⚠️ Razorpay native API error during order creation:', rzpErr.message || rzpErr);
-        console.log('ℹ️ Seamlessly falling back to high-fidelity sandbox order simulator.');
-        const simulatedOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-        return res.status(200).json({
-          success: true,
-          order_id: simulatedOrderId,
-          amount: amountVal,
-          currency: currency || 'INR',
-          simulated: true,
-          warning: 'Running in sandbox simulation mode. Native API call failed.'
+        const errorDesc = rzpErr?.error?.description || rzpErr?.error?.reason || rzpErr?.message || (typeof rzpErr === 'object' ? JSON.stringify(rzpErr) : String(rzpErr));
+        console.error('Razorpay SDK Order Creation Error:', errorDesc);
+        let userFriendlyError = `Razorpay API Order Error: ${errorDesc}`;
+        if (errorDesc.toLowerCase().includes('authentication failed')) {
+          userFriendlyError = 'Razorpay Authentication Failed: The configured RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is invalid or mismatched. Please verify your Key ID and Key Secret in Settings/Secrets.';
+        }
+        return res.status(400).json({
+          success: false,
+          error: userFriendlyError
         });
       }
     } catch (err: any) {
       console.error('Error in create-order endpoint handler:', err);
-      // Even on unexpected exceptions, fallback to simulator to ensure uninterrupted UX
-      const simulatedOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-      return res.status(200).json({
-        success: true,
-        order_id: simulatedOrderId,
-        amount: 199900,
-        currency: 'INR',
-        simulated: true,
-        warning: 'Fallback sandbox simulation mode triggered due to server exception.'
+      return res.status(500).json({
+        success: false,
+        error: err.message || 'Internal server error during order creation.'
       });
     }
-  });
+  };
 
-  // 2. Verify Payment Signature
-  app.post('/api/verify-payment', async (req, res) => {
+  app.post('/api/create-order', handleCreateOrder);
+  app.post('/api/razorpay/create-order', handleCreateOrder);
+
+  // Handler for Verify Payment Signature (Supports both /api/verify-payment and /api/razorpay/verify-payment)
+  const handleVerifyPayment = async (req: express.Request, res: express.Response) => {
     try {
       const { razorpay_order_id, razorpay_payment_id, razorpay_signature, userId, schoolId } = req.body;
       
       if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-        return res.status(400).json({ success: false, error: 'Missing required signature verification fields.' });
+        return res.status(400).json({ success: false, error: 'Missing required signature verification fields (razorpay_order_id, razorpay_payment_id, razorpay_signature).' });
       }
 
-      const isSimulated = 
-        razorpay_signature === 'simulated_signature_hash_12345' ||
-        razorpay_order_id?.startsWith('order_sim_') ||
-        razorpay_order_id?.startsWith('sub_sim_') ||
-        razorpay_payment_id?.startsWith('pay_sim_');
+      let secret = (process.env.RAZORPAY_KEY_SECRET || '').trim().replace(/^['"]|['"]$/g, '');
 
-      if (!isSimulated) {
-        let secret = process.env.RAZORPAY_KEY_SECRET;
+      let resolvedSchoolId = schoolId;
+      if (!resolvedSchoolId && userId) {
+        const user = dbData.users.find(u => u.uid === userId);
+        if (user) resolvedSchoolId = user.schoolId;
+      }
 
-        // Resolve dynamic key secret if tenant specific keys are configured
-        let resolvedSchoolId = schoolId;
-        if (!resolvedSchoolId && userId) {
-          const user = dbData.users.find(u => u.uid === userId);
-          if (user) resolvedSchoolId = user.schoolId;
-        }
-
-        if (resolvedSchoolId) {
-          const school = dbData.schools.find(s => s.schoolId === resolvedSchoolId);
-          if (school && school.custom_razorpay_key_secret) {
-            secret = school.custom_razorpay_key_secret;
-          }
-        }
-
-        if (!secret) {
-          return res.status(500).json({ success: false, error: 'Razorpay secret key configuration is missing on the server.' });
-        }
-
-        const text = `${razorpay_order_id}|${razorpay_payment_id}`;
-        const generatedSignature = crypto
-          .createHmac('sha256', secret)
-          .update(text)
-          .digest('hex');
-
-        if (generatedSignature !== razorpay_signature) {
-          return res.status(400).json({ success: false, error: 'Security alert: Razorpay signature verification failed.' });
+      if (resolvedSchoolId) {
+        const school = dbData.schools.find(s => s.schoolId === resolvedSchoolId);
+        if (school && school.custom_razorpay_key_secret) {
+          secret = school.custom_razorpay_key_secret.trim().replace(/^['"]|['"]$/g, '');
         }
       }
 
-      // If there is userId/schoolId, update user status to active_trial or active
+      if (!secret) {
+        return res.status(500).json({ success: false, error: 'Razorpay secret key configuration (RAZORPAY_KEY_SECRET) is missing on the server.' });
+      }
+
+      const text = `${razorpay_order_id}|${razorpay_payment_id}`;
+      const generatedSignature = crypto
+        .createHmac('sha256', secret)
+        .update(text)
+        .digest('hex');
+
+      if (generatedSignature !== razorpay_signature) {
+        return res.status(400).json({ success: false, error: 'Security alert: Razorpay signature verification failed.' });
+      }
+
       if (userId) {
         let user = dbData.users.find(u => u.uid === userId);
         let school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
@@ -1029,7 +976,7 @@ async function startServer() {
             passwordHash: '',
             name: 'Institution Member',
             role: 'School Admin',
-            schoolId: schoolId || `SCH_SIM_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+            schoolId: schoolId || `SCH_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
             createdAt: new Date().toISOString()
           };
           dbData.users.push(user);
@@ -1038,8 +985,8 @@ async function startServer() {
         if (!school && user.schoolId) {
           school = {
             schoolId: user.schoolId,
-            name: 'Simulated School',
-            schoolCode: 'SIMULATED',
+            name: 'Partner Institution',
+            schoolCode: 'PARTNER',
             createdAt: new Date().toISOString()
           };
           dbData.schools.push(school);
@@ -1069,7 +1016,10 @@ async function startServer() {
       console.error('Error verifying Razorpay standard payment:', err);
       return res.status(500).json({ success: false, error: err.message || 'Payment signature verification failed.' });
     }
-  });
+  };
+
+  app.post('/api/verify-payment', handleVerifyPayment);
+  app.post('/api/razorpay/verify-payment', handleVerifyPayment);
 
   // 3. Secure Webhook Integration for Multi-Tenant Subscriptions & Orders
   app.post('/api/billing/webhook', async (req, res) => {
