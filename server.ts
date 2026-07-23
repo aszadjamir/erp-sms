@@ -797,15 +797,14 @@ async function startServer() {
   });
 
   // C. Retrieve Billing Status
-  app.post('/api/billing/status', async (req, res) => {
+  app.get('/api/billing/status', async (req, res) => {
     try {
-      const { userId, schoolId } = req.body;
-      if (!userId) {
-        return res.status(400).json({ success: false, error: 'Missing userId parameter.' });
-      }
+      // Safely check query parameters first (for GET requests), then fallback to body
+      const userId = (req.query.userId || req.body?.userId) as string | undefined;
+      const schoolId = (req.query.schoolId || req.body?.schoolId) as string | undefined;
 
-      let user = dbData.users.find(u => u.uid === userId);
-      if (!user) {
+      let user = userId ? dbData.users?.find(u => u.uid === userId) : null;
+      if (userId && !user) {
         user = {
           uid: userId,
           email: `${userId}@example.com`,
@@ -815,11 +814,13 @@ async function startServer() {
           schoolId: schoolId || `SCH_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
           createdAt: new Date().toISOString()
         };
-        dbData.users.push(user);
-        saveDb();
+        if (dbData.users) {
+          dbData.users.push(user);
+          saveDb();
+        }
       }
 
-      const school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
+      const school = dbData.schools?.find(s => s.schoolId === (schoolId || user?.schoolId));
 
       const status = user?.subscription_status || school?.subscription_status || 'unsubscribed';
       const trialStart = user?.trial_start || school?.trial_start || null;
@@ -1186,7 +1187,7 @@ async function startServer() {
     }
   });
 
-  // Vite middleware for development vs static asset serving for production
+  // Serve static files in production without catching API routes
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -1197,7 +1198,12 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
+    
+    // Catch-all route for SPA: exclude /api calls so Express returns JSON errors instead of HTML
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api')) {
+        return next();
+      }
       res.sendFile(path.join(distPath, 'index.html'));
     });
     console.log('Production static client files distribution directory served.');
@@ -1211,4 +1217,3 @@ async function startServer() {
 startServer();
 
 export default app;
-
