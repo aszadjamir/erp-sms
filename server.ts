@@ -796,60 +796,65 @@ async function startServer() {
     }
   });
 
-  // C. Retrieve Billing Status
-  app.get('/api/billing/status', async (req, res) => {
-    try {
-      // Safely check query parameters first (for GET requests), then fallback to body
-      const userId = (req.query.userId || req.body?.userId) as string | undefined;
-      const schoolId = (req.query.schoolId || req.body?.schoolId) as string | undefined;
+  // Shared handler for billing status (supports both GET and POST)
+const handleBillingStatus = async (req: express.Request, res: express.Response) => {
+  try {
+    // Read from body (POST) or query string (GET)
+    const userId = (req.body?.userId || req.query?.userId) as string | undefined;
+    const schoolId = (req.body?.schoolId || req.query?.schoolId) as string | undefined;
 
-      let user = userId ? dbData.users?.find(u => u.uid === userId) : null;
-      if (userId && !user) {
-        user = {
-          uid: userId,
-          email: `${userId}@example.com`,
-          passwordHash: '',
-          name: 'Institution Member',
-          role: 'School Admin',
-          schoolId: schoolId || `SCH_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
-          createdAt: new Date().toISOString()
-        };
-        if (dbData.users) {
-          dbData.users.push(user);
-          saveDb();
-        }
+    let user = userId ? dbData.users?.find(u => u.uid === userId) : null;
+
+    if (userId && !user) {
+      user = {
+        uid: userId,
+        email: `${userId}@example.com`,
+        passwordHash: '',
+        name: 'Institution Member',
+        role: 'School Admin',
+        schoolId: schoolId || `SCH_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+        createdAt: new Date().toISOString()
+      };
+      if (dbData.users) {
+        dbData.users.push(user);
+        saveDb();
       }
-
-      const school = dbData.schools?.find(s => s.schoolId === (schoolId || user?.schoolId));
-
-      const status = user?.subscription_status || school?.subscription_status || 'unsubscribed';
-      const trialStart = user?.trial_start || school?.trial_start || null;
-      const trialEnd = user?.trial_end || school?.trial_end || null;
-
-      const schoolKeyId = (school && school.custom_razorpay_key_id)
-        ? school.custom_razorpay_key_id.trim().replace(/^['"]|['"]$/g, '')
-        : (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || null);
-
-      return res.status(200).json({
-        success: true,
-        razorpay_customer_id: user?.razorpay_customer_id || school?.razorpay_customer_id || null,
-        razorpay_subscription_id: user?.razorpay_subscription_id || school?.razorpay_subscription_id || null,
-        subscription_status: status,
-        trial_start: trialStart,
-        trial_end: trialEnd,
-        razorpay_key_id: schoolKeyId
-      });
-
-    } catch (err: any) {
-      console.error('Error retrieving billing status:', err);
-      return res.status(200).json({
-        success: true,
-        subscription_status: 'unsubscribed',
-        trial_start: null,
-        trial_end: null
-      });
     }
-  });
+
+    const school = dbData.schools?.find(s => s.schoolId === (schoolId || user?.schoolId));
+
+    const status = user?.subscription_status || school?.subscription_status || 'unsubscribed';
+    const trialStart = user?.trial_start || school?.trial_start || null;
+    const trialEnd = user?.trial_end || school?.trial_end || null;
+
+    const schoolKeyId = (school && school.custom_razorpay_key_id)
+      ? school.custom_razorpay_key_id.trim().replace(/^['"]|['"]$/g, '')
+      : (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || null);
+
+    return res.status(200).json({
+      success: true,
+      razorpay_customer_id: user?.razorpay_customer_id || school?.razorpay_customer_id || null,
+      razorpay_subscription_id: user?.razorpay_subscription_id || school?.razorpay_subscription_id || null,
+      subscription_status: status,
+      trial_start: trialStart,
+      trial_end: trialEnd,
+      razorpay_key_id: schoolKeyId
+    });
+
+  } catch (err: any) {
+    console.error('Error retrieving billing status:', err);
+    return res.status(200).json({
+      success: true,
+      subscription_status: 'unsubscribed',
+      trial_start: null,
+      trial_end: null
+    });
+  }
+};
+
+// Bind BOTH GET and POST routes
+app.get('/api/billing/status', handleBillingStatus);
+app.post('/api/billing/status', handleBillingStatus);
 
   // --- RAZORPAY STANDARD WEB CHECKOUT ENDPOINTS ---
 
