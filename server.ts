@@ -13,6 +13,7 @@ if (process.env.VITE_RAZORPAY_KEY_ID) {
 }
 
 import express from 'express';
+import cors from 'cors';
 import path from 'path';
 import twilio from 'twilio';
 import fs from 'fs';
@@ -31,15 +32,17 @@ app.use(express.json({
 app.use(express.urlencoded({ extended: true }));
 
 // Global CORS & Preflight Response Middleware (Prevents CORS block on Vercel)
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  if (req.method === 'OPTIONS') {
-    return res.sendStatus(200);
-  }
-  next();
-});
+app.use(cors({
+  origin: "*",
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: [
+    "Origin",
+    "X-Requested-With",
+    "Content-Type",
+    "Accept",
+    "Authorization"
+  ]
+}));
 
 const DB_PATH = path.join(process.cwd(), 'server_db.json');
 
@@ -216,6 +219,12 @@ function saveDb() {
 
 async function startServer() {
   const PORT = parseInt(process.env.PORT || '3000', 10);
+  app.get("/health", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "ERP SMS Backend is running 🚀"
+  });
+});
 
   // API Endpoint: Dispatch Teacher Notification Alerts
   app.post('/api/notifications/send-dispatch', async (req, res) => {
