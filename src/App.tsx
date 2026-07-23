@@ -99,9 +99,6 @@ export default function App() {
     return localStorage.getItem('school_trial_start_date');
   });
 
-  const [showGuardSimModal, setShowGuardSimModal] = useState(false);
-  const [guardSimOrderId, setGuardSimOrderId] = useState('');
-
   const isPremium = useMemo(() => {
     return subscriptionStatus === 'active_trial' || subscriptionStatus === 'active';
   }, [subscriptionStatus]);
@@ -339,49 +336,47 @@ export default function App() {
 
   const handleSelectPayment = async () => {
     if (!currentUser) return;
-    const localMockOrderId = `order_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`;
-    
-    // Check key config
-    const rawViteKey = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID;
+
+    // Resolve client key ID
+    const rawViteKey = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || (import.meta as any).env?.NEXT_PUBLIC_RAZORPAY_KEY_ID;
     const viteKeyId = rawViteKey ? String(rawViteKey).trim().replace(/^['"]|['"]$/g, '') : '';
-    const hasValidKey = !!viteKeyId && (viteKeyId.startsWith('rzp_live_') || viteKeyId.startsWith('rzp_test_')) && viteKeyId.length > 8;
 
-    let orderId = localMockOrderId;
-    let actualAmount = 199900; // ₹1,999 in paise
-    let currency = 'INR';
-    let isSimulated = !hasValidKey;
-
-    if (hasValidKey) {
-      try {
-        const response = await fetch('/api/create-order', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            amount: 199900,
-            currency: 'INR',
-            receipt: `receipt_${currentUser.schoolId || 'school'}_${Date.now()}`,
-            schoolId: currentUser.schoolId,
-            userId: currentUser.uid
-          })
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          if (data.success) {
-            orderId = data.order_id || localMockOrderId;
-            actualAmount = data.amount || 199900;
-            currency = data.currency || 'INR';
-            isSimulated = !!data.simulated;
-          }
-        }
-      } catch (err) {
-        console.warn('Backend order creation failed or unreachable:', err);
-      }
+    if (!viteKeyId) {
+      alert('Razorpay Key ID is missing. Please set VITE_RAZORPAY_KEY_ID in Settings/Secrets.');
+      return;
     }
 
-    if (isSimulated || !hasValidKey || !orderId || orderId.startsWith('order_sim_')) {
-      setGuardSimOrderId(orderId || localMockOrderId);
-      setShowGuardSimModal(true);
+    let orderId = '';
+    let actualAmount = 199900; // ₹1,999 in paise
+    let currency = 'INR';
+
+    try {
+      const response = await fetch('/api/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: 199900,
+          currency: 'INR',
+          receipt: `receipt_${currentUser.schoolId || 'school'}_${Date.now()}`,
+          schoolId: currentUser.schoolId,
+          userId: currentUser.uid
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        alert(`Order Creation Failed: ${data.error || 'Server error creating Razorpay Order.'}`);
+        return;
+      }
+
+      orderId = data.order_id;
+      actualAmount = data.amount || 199900;
+      currency = data.currency || 'INR';
+
+    } catch (err: any) {
+      console.error('Backend order creation failed:', err);
+      alert('Network error connecting to payment gateway service.');
       return;
     }
 
@@ -403,9 +398,7 @@ export default function App() {
 
     const loaded = await loadScript();
     if (!loaded) {
-      // Fallback to simulation if script loading fails
-      setGuardSimOrderId(orderId || localMockOrderId);
-      setShowGuardSimModal(true);
+      alert('Failed to load Razorpay Checkout SDK script.');
       return;
     }
 
@@ -416,21 +409,33 @@ export default function App() {
       name: 'erp-sms Premium Plan',
       description: 'Premium Plan One-Time Activation - ₹1,999',
       image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
-      handler: function (response: any) {
-        setSubscriptionStatus('active');
-        localStorage.setItem('school_subscription_status', 'active');
-        
-        fetch('/api/verify-payment', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: currentUser.uid,
-            schoolId: currentUser.schoolId,
-            razorpay_order_id: response.razorpay_order_id || orderId,
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_signature: response.razorpay_signature || 'simulated_sig_99'
-          })
-        }).catch(err => console.warn(err));
+      order_id: orderId,
+      handler: async function (response: any) {
+        try {
+          const verifyRes = await fetch('/api/verify-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userId: currentUser.uid,
+              schoolId: currentUser.schoolId,
+              razorpay_order_id: response.razorpay_order_id || orderId,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature
+            })
+          });
+
+          const verifyData = await verifyRes.json();
+
+          if (verifyRes.ok && verifyData.success) {
+            setSubscriptionStatus('active');
+            localStorage.setItem('school_subscription_status', 'active');
+          } else {
+            alert(`Payment Verification Failed: ${verifyData.error || 'Invalid signature'}`);
+          }
+        } catch (err: any) {
+          console.error('Error verifying payment:', err);
+          alert('Network error verifying payment signature.');
+        }
       },
       prefill: {
         name: currentUser.name || '',
@@ -442,37 +447,12 @@ export default function App() {
       }
     };
 
-    if (orderId && !orderId.startsWith('order_sim_')) {
-      options.order_id = orderId;
-    }
-
     try {
       const razorpayObj = new (window as any).Razorpay(options);
       razorpayObj.open();
     } catch (err) {
       console.error('Error opening Razorpay checkout in SubscriptionGuard:', err);
-      setGuardSimOrderId(orderId || localMockOrderId);
-      setShowGuardSimModal(true);
-    }
-  };
-
-  const handleGuardSimulateSuccess = () => {
-    setShowGuardSimModal(false);
-    setSubscriptionStatus('active');
-    localStorage.setItem('school_subscription_status', 'active');
-
-    if (currentUser) {
-      fetch('/api/verify-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: currentUser.uid,
-          schoolId: currentUser.schoolId,
-          razorpay_order_id: guardSimOrderId,
-          razorpay_payment_id: `pay_sim_${Math.random().toString(36).substring(2, 11).toUpperCase()}`,
-          razorpay_signature: 'simulated_signature_hash_12345'
-        })
-      }).catch(err => console.warn(err));
+      alert('Failed to launch Razorpay checkout modal.');
     }
   };
 
@@ -1212,52 +1192,6 @@ export default function App() {
         setProxies={wrappedSetProxies}
       />
     </div>
-
-    {showGuardSimModal && (
-      <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in duration-200">
-        <div className="bg-[#1e293b] border border-slate-700/60 rounded-3xl max-w-md w-full p-6 md:p-8 space-y-6 shadow-2xl animate-in zoom-in-95 duration-200">
-          <div className="space-y-2 text-center">
-            <div className="w-12 h-12 bg-blue-950 text-blue-400 rounded-2xl flex items-center justify-center mx-auto border border-blue-900/50">
-              <Zap className="w-6 h-6 fill-blue-400" />
-            </div>
-            <h3 className="text-lg font-black text-white tracking-tight">Razorpay Sandbox Simulator</h3>
-            <p className="text-xs text-slate-400 font-medium">
-              You are executing a simulated Razorpay payment. No real currency will be charged.
-            </p>
-          </div>
-
-          <div className="bg-[#0f172a] p-4 rounded-2xl space-y-2 font-mono text-[10px] text-slate-300 border border-slate-800">
-            <div className="flex justify-between">
-              <span className="text-slate-500">ORDER ID:</span>
-              <span className="text-blue-400 font-bold">{guardSimOrderId}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">AMOUNT:</span>
-              <span className="text-emerald-400 font-bold">₹1,999.00 INR</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">GATEWAY:</span>
-              <span className="text-slate-400 font-bold">Razorpay Sandbox</span>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <button
-              onClick={handleGuardSimulateSuccess}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-emerald-950/20"
-            >
-              <ShieldCheck className="w-4 h-4 text-emerald-200" /> Simulate Success Callback
-            </button>
-            <button
-              onClick={() => setShowGuardSimModal(false)}
-              className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer border border-slate-700/50"
-            >
-              Cancel Sim Transaction
-            </button>
-          </div>
-        </div>
-      </div>
-    )}
   </SubscriptionGuard>
   );
 }
