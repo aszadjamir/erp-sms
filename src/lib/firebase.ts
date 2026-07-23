@@ -553,7 +553,8 @@ export const subscribeToSchoolData = (
       if (unsubAll) {
         try { unsubAll(); } catch (e) {}
       }
-      
+    
+
       let lastPublishedDataStr = '';
       const loadAndPublish = () => {
         let dataStr = localStorage.getItem(`school_state_${schoolId}`);
