@@ -18,6 +18,7 @@ import twilio from 'twilio';
 import fs from 'fs';
 import crypto from 'crypto';
 import Razorpay from 'razorpay';
+export const app = express();
 import { createServer as createViteServer } from 'vite';
 
 const DB_PATH = path.join(process.cwd(), 'server_db.json');
@@ -183,7 +184,7 @@ function saveDb() {
 }
 
 async function startServer() {
-  const app = express();
+
   const PORT = 3000;
 
   // Enable request payload parsers with raw body verification support for webhook signatures
@@ -1210,3 +1211,4 @@ async function startServer() {
 startServer();
 
 export default app;
+
