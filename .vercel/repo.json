@@ -1,0 +1,11 @@
+{
+  "remoteName": "origin",
+  "projects": [
+    {
+      "id": "prj_NADRRTkxUxHNn6m2siUzoHfbDAze",
+      "name": "erp-sms",
+      "directory": ".",
+      "orgId": "team_PIaKh8muEADF64OyeuvsnOyK"
+    }
+  ]
+}
