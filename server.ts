@@ -184,7 +184,7 @@ function saveDb() {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Enable request payload parsers with raw body verification support for webhook signatures
   app.use(express.json({
