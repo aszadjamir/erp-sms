@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Teacher, Section, TimetableEntry, SchoolUser, Session } from '../types';
 import { INITIAL_SESSIONS } from '../data/mockData';
+import DepartmentSelect from './DepartmentSelect';
 import { 
   BookOpen, 
   Calendar, 
@@ -352,15 +353,11 @@ export default function TeacherOnboardingView({
 
                   <div>
                     <label className="text-[10px] uppercase font-black tracking-wider text-slate-500 block mb-2">Teaching Department</label>
-                    <select
+                    <DepartmentSelect
                       value={department}
-                      onChange={e => setDepartment(e.target.value)}
-                      className="w-full px-4 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-600"
-                    >
-                      {['Science', 'Mathematics', 'English', 'Social Studies', 'Physical Education', 'Languages', 'Arts', 'General'].map(dept => (
-                        <option key={dept} value={dept}>{dept} Department</option>
-                      ))}
-                    </select>
+                      onChange={setDepartment}
+                      id="onboarding-department-select"
+                    />
                   </div>
                 </div>
 

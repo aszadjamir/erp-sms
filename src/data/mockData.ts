@@ -3,10 +3,14 @@ import { Teacher, LeaveRequest, ProxyAssignment, SchedulingRule, AppNotification
 export const INITIAL_SESSIONS: Session[] = [
   {
     id: 'SES001',
+    code: 'SES001',
     name: 'Morning Session',
     startTime: '06:45 AM',
     endTime: '01:10 PM',
     sections: ['Pre-Primary', 'Primary'],
+    startClass: 'Nursery',
+    endClass: 'Class 8',
+    mappedClasses: ['Pre-Nursery', 'Nursery', 'LKG', 'UKG', '1', '2', '3', '4', '5', '6', '7', '8'],
     numberOfPeriods: 8,
     periodDuration: 40,
     breakDuration: 15,
@@ -28,10 +32,14 @@ export const INITIAL_SESSIONS: Session[] = [
   },
   {
     id: 'SES002',
+    code: 'SES002',
     name: 'Evening Session',
     startTime: '02:00 PM',
     endTime: '08:25 PM',
     sections: ['Secondary'],
+    startClass: 'Class 9',
+    endClass: 'Class 12',
+    mappedClasses: ['9', '10', '11', '12'],
     numberOfPeriods: 8,
     periodDuration: 40,
     breakDuration: 15,
@@ -82,6 +90,7 @@ export const INITIAL_RULES: SchedulingRule = {
   preferSameDepartment: true,
   avoidOutOfSection: true,
   allowCrossSectionFallback: true,
+  allowCrossSessionSubstitution: false,
 };
 
 export const PERIOD_TIMINGS_MORNING: Record<number, string> = {
@@ -142,7 +151,7 @@ const entry = (
 
 export const INITIAL_TEACHERS: Teacher[] = [
   {
-    id: 'EMP101',
+    id: 'SCH001-T001',
     name: 'Mrs. Neha Sharma',
     department: 'Science',
     mobile: '+91 98765 43210',
@@ -191,7 +200,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP102',
+    id: 'SCH001-T002',
     name: 'Mr. Rajesh Verma',
     department: 'Science',
     mobile: '+91 98765 43211',
@@ -236,7 +245,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP103',
+    id: 'SCH001-T003',
     name: 'Mrs. Priya Patel',
     department: 'Humanities',
     mobile: '+91 98765 43212',
@@ -282,7 +291,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP104',
+    id: 'SCH001-T004',
     name: 'Mr. Amit Mishra',
     department: 'Science',
     mobile: '+91 98765 43213',
@@ -327,7 +336,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP105',
+    id: 'SCH001-T005',
     name: 'Mrs. Shalini Rao',
     department: 'Mathematics',
     mobile: '+91 98765 43214',
@@ -374,7 +383,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP106',
+    id: 'SCH001-T006',
     name: 'Mr. Vikas Gupta',
     department: 'Languages & Arts',
     mobile: '+91 98765 43215',
@@ -419,7 +428,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP107',
+    id: 'SCH001-T007',
     name: 'Ms. Pooja Joshi',
     department: 'English',
     mobile: '+91 98765 43216',
@@ -465,7 +474,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP108',
+    id: 'SCH001-T008',
     name: 'Mrs. Anjali Sen',
     department: 'Arts & Sports',
     mobile: '+91 98765 43217',
@@ -510,7 +519,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP109',
+    id: 'SCH001-T009',
     name: 'Ms. Kavita Nair',
     department: 'Pre-Primary',
     mobile: '+91 98765 43218',
@@ -551,7 +560,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP110',
+    id: 'SCH001-T010',
     name: 'Mrs. Sunita Deshmukh',
     department: 'Pre-Primary',
     mobile: '+91 98765 43219',
@@ -591,7 +600,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP111',
+    id: 'SCH001-T011',
     name: 'Ms. Ritu Kapoor',
     department: 'Pre-Primary',
     mobile: '+91 98765 43220',
@@ -630,7 +639,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP112',
+    id: 'SCH001-T012',
     name: 'Mr. Sanjay Khanna',
     department: 'Humanities',
     mobile: '+91 98765 43221',
@@ -675,7 +684,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP113',
+    id: 'SCH001-T013',
     name: 'Mrs. Meenakshi Iyer',
     department: 'Languages & Arts',
     mobile: '+91 98765 43222',
@@ -723,7 +732,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP114',
+    id: 'SCH001-T014',
     name: 'Mr. Rohan Kapoor',
     department: 'Science',
     mobile: '+91 98765 43223',
@@ -770,7 +779,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
     ],
   },
   {
-    id: 'EMP115',
+    id: 'SCH001-T015',
     name: 'Ms. Deepa Mehta',
     department: 'Pre-Primary',
     mobile: '+91 98765 43224',
@@ -813,7 +822,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
 export const INITIAL_LEAVES: LeaveRequest[] = [
   {
     id: 'LV101',
-    teacherId: 'EMP101',
+    teacherId: 'SCH001-T001',
     teacherName: 'Mrs. Neha Sharma',
     startDate: '2026-07-20',
     endDate: '2026-07-21',
@@ -824,7 +833,7 @@ export const INITIAL_LEAVES: LeaveRequest[] = [
   },
   {
     id: 'LV102',
-    teacherId: 'EMP106',
+    teacherId: 'SCH001-T006',
     teacherName: 'Mr. Vikas Gupta',
     startDate: '2026-07-18',
     endDate: '2026-07-18',
@@ -835,7 +844,7 @@ export const INITIAL_LEAVES: LeaveRequest[] = [
   },
   {
     id: 'LV103',
-    teacherId: 'EMP109',
+    teacherId: 'SCH001-T009',
     teacherName: 'Ms. Kavita Nair',
     startDate: '2026-07-17',
     endDate: '2026-07-17',
@@ -853,9 +862,9 @@ export const INITIAL_PROXIES: ProxyAssignment[] = [
     date: '2026-07-16',
     period: 1,
     time: '08:30 AM - 09:15 AM',
-    absentTeacherId: 'EMP104',
+    absentTeacherId: 'SCH001-T004',
     absentTeacherName: 'Mr. Amit Mishra',
-    proxyTeacherId: 'EMP101',
+    proxyTeacherId: 'SCH001-T001',
     proxyTeacherName: 'Mrs. Neha Sharma',
     className: '11A',
     subject: 'Computer Science',
@@ -869,9 +878,9 @@ export const INITIAL_PROXIES: ProxyAssignment[] = [
     date: '2026-07-16',
     period: 3,
     time: '10:15 AM - 11:00 AM',
-    absentTeacherId: 'EMP107',
+    absentTeacherId: 'SCH001-T007',
     absentTeacherName: 'Ms. Pooja Joshi',
-    proxyTeacherId: 'EMP105',
+    proxyTeacherId: 'SCH001-T005',
     proxyTeacherName: 'Mrs. Shalini Rao',
     className: '5B',
     subject: 'English',
@@ -885,9 +894,9 @@ export const INITIAL_PROXIES: ProxyAssignment[] = [
     date: '2026-07-17',
     period: 1,
     time: '08:30 AM - 09:15 AM',
-    absentTeacherId: 'EMP109',
+    absentTeacherId: 'SCH001-T009',
     absentTeacherName: 'Ms. Kavita Nair',
-    proxyTeacherId: 'EMP110',
+    proxyTeacherId: 'SCH001-T010',
     proxyTeacherName: 'Mrs. Sunita Deshmukh',
     className: 'Nursery-A',
     subject: 'English',
@@ -901,9 +910,9 @@ export const INITIAL_PROXIES: ProxyAssignment[] = [
     date: '2026-07-17',
     period: 3,
     time: '10:15 AM - 11:00 AM',
-    absentTeacherId: 'EMP109',
+    absentTeacherId: 'SCH001-T009',
     absentTeacherName: 'Ms. Kavita Nair',
-    proxyTeacherId: 'EMP111',
+    proxyTeacherId: 'SCH001-T011',
     proxyTeacherName: 'Ms. Ritu Kapoor',
     className: 'UKG-A',
     subject: 'English',
@@ -917,7 +926,7 @@ export const INITIAL_PROXIES: ProxyAssignment[] = [
 export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   {
     id: 'NT101',
-    userId: 'EMP110',
+    userId: 'SCH001-T010',
     title: 'New Proxy Assignment',
     message: 'You have been assigned Class Nursery-A, Period 1 for English today. Please report by 08:30 AM.',
     channels: ['App', 'SMS', 'Email'],
@@ -926,7 +935,7 @@ export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   },
   {
     id: 'NT102',
-    userId: 'EMP111',
+    userId: 'SCH001-T011',
     title: 'New Proxy Assignment',
     message: 'You have been assigned Class UKG-A, Period 3 for English today. Please report by 10:15 AM.',
     channels: ['App', 'SMS', 'WhatsApp', 'Email'],

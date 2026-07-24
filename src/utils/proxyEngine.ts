@@ -1,5 +1,7 @@
 import { Teacher, ProxyAssignment, SchedulingRule, Section, TimetableEntry, Session, TimingSlot } from '../types';
 import { PERIOD_TIMINGS } from '../data/mockData';
+import { validateProxyAssignmentCandidate, isTeacherActiveAndAvailable } from './timetableValidator';
+import { getSessionForClass, isClassInSession } from './classRangeUtils';
 
 export interface UnassignedPeriod {
   period: number;
@@ -78,8 +80,28 @@ export function runSmartProxyEngine(
     return activeDateProxies.some(p => p.proxyTeacherId === teacherId && p.period === period && p.status !== 'Rejected');
   };
 
-  // 2. Loop through each period (1 to 8) to schedule period-by-period
-  for (let period = 1; period <= 8; period++) {
+  // Determine maximum period dynamically across sessions and timetables (e.g. 8, 10, etc.)
+  let maxPeriodNumber = 8;
+  sessions.forEach(s => {
+    if (s.numberOfPeriods && s.numberOfPeriods > maxPeriodNumber) {
+      maxPeriodNumber = s.numberOfPeriods;
+    }
+    s.timings?.forEach(t => {
+      if (t.type === 'Period' && t.periodNumber && t.periodNumber > maxPeriodNumber) {
+        maxPeriodNumber = t.periodNumber;
+      }
+    });
+  });
+  absentTeachers.forEach(at => {
+    at.timetable?.forEach(e => {
+      if (e.period > maxPeriodNumber) {
+        maxPeriodNumber = e.period;
+      }
+    });
+  });
+
+  // 2. Loop through each period (1 to maxPeriodNumber) to schedule period-by-period
+  for (let period = 1; period <= maxPeriodNumber; period++) {
     // If it's lunch period and rule says avoid, skip scheduling
     if (rules.avoidLunchPeriod && period === rules.lunchPeriodNumber) {
       continue;
@@ -114,27 +136,41 @@ export function runSmartProxyEngine(
       const className = classEntry.className;
       const section = absentTeacher.section; // The division/section of the class
 
-      // Find the associated session
-      let classSession = sessions.find(s => s.id === classEntry.sessionId);
+      // Find the associated session using class range mapping
+      let classSession = getSessionForClass(className, sessions);
+      if (!classSession) {
+        classSession = sessions.find(s => s.id === classEntry.sessionId);
+      }
       if (!classSession) {
         classSession = sessions.find(s => s.status === 'Active' && s.sections.includes(section));
       }
       const classSessionId = classSession?.id || 'SES001';
 
       // Find timing slot for this period
-      const periodSlot = classSession?.timings.find(t => t.type === 'Period' && t.periodNumber === period);
+      const isTeachingSlot = (t: any) => t.type === 'Period' || t.type === 'Teaching Period' || t.type === 'Laboratory';
+      const periodSlot = classSession?.timings.find(t => isTeachingSlot(t) && t.periodNumber === period);
       const timeString = periodSlot ? `${periodSlot.startTime} - ${periodSlot.endTime}` : (PERIOD_TIMINGS[period] || '');
 
       // Find all available candidates for this period
       const candidates = teachers.filter(candidate => {
-        // Rule: Must not be absent
+        // Rule: Must be active and present (never absent, on leave, archived, or deactivated)
         if (absentTeacherIds.includes(candidate.id)) return false;
-        if (candidate.status === 'Absent' || candidate.status === 'On Leave' || candidate.status === 'Emergency Leave' || candidate.status === 'Half Day') return false;
+        if (candidate.status !== 'Present') return false;
+        if ((candidate as any).isArchived || (candidate as any).isInactive || (candidate as any).archived || (candidate as any).status === 'Archived' || (candidate as any).status === 'Inactive') return false;
 
-        // Rule: Must be allowed in this session
+        // Rule: Must be assigned to the class's session (or teach in the class range) unless cross-session substitution is explicitly allowed
         const isSec = candidate.section === 'Secondary' || (candidate.sections && candidate.sections.includes('Secondary'));
         const allowedSessions = candidate.sessions || (isSec ? ['SES002'] : ['SES001']);
-        if (!allowedSessions.includes(classSessionId)) return false;
+        
+        const isSameSession = allowedSessions.includes(classSessionId) ||
+          candidate.timetable?.some(ce => {
+            const s = getSessionForClass(ce.className, sessions);
+            return s?.id === classSessionId;
+          });
+
+        if (!isSameSession && !rules.allowCrossSessionSubstitution) {
+          return false;
+        }
 
         // Rule: Must not have their own class during this period OR at overlapping timings
         const hasOwnClassOverlap = candidate.timetable.some(ce => {

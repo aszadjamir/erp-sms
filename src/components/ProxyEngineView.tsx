@@ -16,8 +16,10 @@ import {
   X,
   ChevronRight,
   Search,
-  Filter
+  Filter,
+  Brain
 } from 'lucide-react';
+import { AIExplainabilityPanel } from './AIExplainabilityPanel';
 
 export interface LiveDispatchLog {
   id: string;
@@ -31,6 +33,9 @@ export interface LiveDispatchLog {
   details?: { channel: string; status: string; sid?: string; error?: string }[];
 }
 
+import { computeSchoolSubscription } from '../lib/subscription';
+import { SchoolInfo, UserRole } from '../types';
+
 interface ProxyEngineViewProps {
   teachers: Teacher[];
   proxies: ProxyAssignment[];
@@ -42,6 +47,9 @@ interface ProxyEngineViewProps {
   dayOfWeek: string;
   dateString: string;
   sessions: Session[];
+  schoolInfo?: SchoolInfo | null;
+  currentUserRole?: UserRole;
+  onRequirePremium?: (featureName: string) => void;
 }
 
 export default function ProxyEngineView({
@@ -54,7 +62,10 @@ export default function ProxyEngineView({
   onUpdateRules,
   dayOfWeek,
   dateString,
-  sessions
+  sessions,
+  schoolInfo,
+  currentUserRole,
+  onRequirePremium,
 }: ProxyEngineViewProps) {
   const [selectedAbsentIds, setSelectedAbsentIds] = useState<string[]>([]);
   const [allocationPreview, setAllocationPreview] = useState<ProxyAssignment[]>([]);
@@ -63,6 +74,10 @@ export default function ProxyEngineView({
   const [activeTab, setActiveTab] = useState<'run' | 'rules' | 'monitor'>('run');
   const [absentSearchQuery, setAbsentSearchQuery] = useState('');
   const [proxySessionFilter, setProxySessionFilter] = useState<string>('All');
+  const [isExplainabilityOpen, setIsExplainabilityOpen] = useState(false);
+
+  const sub = computeSchoolSubscription(schoolInfo);
+  const isPremium = sub.isPremium;
 
   // Live Twilio message dispatches logs state
   const [dispatchLogs, setDispatchLogs] = useState<LiveDispatchLog[]>(() => {
@@ -139,6 +154,11 @@ export default function ProxyEngineView({
 
   // Run the proxy engine simulation
   const handleRunEngine = () => {
+    if (!isPremium) {
+      if (onRequirePremium) onRequirePremium('Proxy Engine Optimizer');
+      return;
+    }
+
     if (selectedAbsentIds.length === 0) {
       alert('Please select at least one absent teacher to schedule proxies.');
       return;
@@ -364,6 +384,14 @@ export default function ProxyEngineView({
             Run Proxy Allocations
           </button>
           <button
+            id="tab-ai-explainability"
+            onClick={() => setIsExplainabilityOpen(true)}
+            className="px-4 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer bg-gradient-to-r from-indigo-600 to-slate-800 text-white shadow-xs hover:from-indigo-700 hover:to-slate-900"
+          >
+            <Brain className="w-3.5 h-3.5 text-amber-300" />
+            AI Candidate Rankings & Explainability
+          </button>
+          <button
             id="tab-engine-rules"
             onClick={() => setActiveTab('rules')}
             className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
@@ -512,6 +540,26 @@ export default function ProxyEngineView({
                 </label>
               </div>
             )}
+
+            {/* Rule 7: Allow Cross-Session Substitution */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-purple-50/30 border border-purple-100">
+              <div>
+                <span className="text-xs font-semibold text-purple-900 block">Allow Cross-Session Substitution</span>
+                <span className="text-[11px] text-purple-600 font-medium">
+                  When disabled (default), teachers can only substitute for classes in their configured session range (e.g. Morning teachers for Morning classes).
+                </span>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  id="rule-cross-session"
+                  type="checkbox"
+                  checked={!!rules.allowCrossSessionSubstitution}
+                  onChange={(e) => onUpdateRules({ ...rules, allowCrossSessionSubstitution: e.target.checked })}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-250 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+              </label>
+            </div>
           </div>
         </div>
       )}
@@ -1106,6 +1154,17 @@ export default function ProxyEngineView({
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* AI Explainability Panel Modal Overlay */}
+      {isExplainabilityOpen && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 overflow-y-auto p-4 md:p-8">
+          <AIExplainabilityPanel
+            schoolId="SCH_OAKRIDGE"
+            initialTypeFilter="ProxyAssignment"
+            onClose={() => setIsExplainabilityOpen(false)}
+          />
         </div>
       )}
 

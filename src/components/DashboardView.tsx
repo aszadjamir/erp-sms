@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Teacher, ProxyAssignment, AppNotification, Section, Session, SessionAttendance } from '../types';
+import { Teacher, ProxyAssignment, AppNotification, Section, Session, SessionAttendance, SchoolInfo, UserRole } from '../types';
+import { TrialBanner } from './TrialBanner';
+import { SubscriptionCard } from './SubscriptionCard';
 import { 
   Users, 
   CheckCircle, 
@@ -16,8 +18,15 @@ import {
   ShieldCheck,
   AlertCircle,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Copy,
+  Check,
+  Key,
+  Share2,
+  Brain,
+  Sparkles
 } from 'lucide-react';
+import { AIExplainabilityPanel } from './AIExplainabilityPanel';
 
 interface DashboardViewProps {
   teachers: Teacher[];
@@ -32,6 +41,10 @@ interface DashboardViewProps {
   sessionAttendance: SessionAttendance[];
   isRealTimeSync?: boolean;
   onToggleRealTimeSync?: (enabled: boolean) => void;
+  schoolInfo?: SchoolInfo | null;
+  currentUserRole?: UserRole;
+  onStartTrial?: () => void;
+  onUpgradePremium?: () => void;
 }
 
 export default function DashboardView({
@@ -46,7 +59,11 @@ export default function DashboardView({
   sessions,
   sessionAttendance,
   isRealTimeSync = false,
-  onToggleRealTimeSync
+  onToggleRealTimeSync,
+  schoolInfo,
+  currentUserRole = 'School Admin',
+  onStartTrial = () => {},
+  onUpgradePremium = () => {},
 }: DashboardViewProps) {
   
   // Active sessions
@@ -56,6 +73,8 @@ export default function DashboardView({
   // Local state for live ticking hour, minute, second
   const [liveTime, setLiveTime] = useState(new Date());
   const [isValidationExpanded, setIsValidationExpanded] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
+  const [isExplainabilityOpen, setIsExplainabilityOpen] = useState(false);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -277,6 +296,14 @@ export default function DashboardView({
 
   return (
     <div className="space-y-6">
+      {/* Enterprise Trial & Subscription Status Banner */}
+      <TrialBanner
+        schoolInfo={schoolInfo || null}
+        currentUserRole={currentUserRole}
+        onStartTrial={onStartTrial}
+        onUpgradePremium={onUpgradePremium}
+      />
+
       {/* Header with Digital Clock & Section Selector */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div className="space-y-2">
@@ -350,6 +377,94 @@ export default function DashboardView({
             ))}
           </div>
         </div>
+      </div>
+
+      {/* School Linking Code Banner */}
+      {schoolInfo?.schoolCode && (
+        <div className="bg-gradient-to-r from-blue-900 via-slate-900 to-indigo-950 text-white p-4 rounded-2xl shadow-sm border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-400/20 flex items-center justify-center text-blue-400 shrink-0">
+              <Key className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black text-blue-300 uppercase tracking-wide">School Linking Code</span>
+                <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded-md border border-emerald-500/30">Active & Ready</span>
+              </div>
+              <p className="text-xs text-slate-300 font-medium mt-0.5">
+                Share this unique code with teachers to auto-link them to <strong className="text-white">{schoolInfo.name}</strong> during signup.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-stretch sm:self-auto shrink-0">
+            <div className="bg-black/40 border border-white/10 rounded-xl px-3.5 py-2 text-sm font-mono font-black text-blue-400 tracking-wider">
+              {schoolInfo.schoolCode}
+            </div>
+            <button
+              type="button"
+              id="dashboard-copy-school-code-btn"
+              onClick={() => {
+                navigator.clipboard.writeText(schoolInfo.schoolCode);
+                setCodeCopied(true);
+                setTimeout(() => setCodeCopied(false), 2000);
+              }}
+              className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-3.5 rounded-xl text-xs shadow-xs transition-all cursor-pointer"
+            >
+              {codeCopied ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-300" />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" />
+                  <span>Copy Code</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Administrator Subscription Management Card */}
+      <SubscriptionCard
+        schoolInfo={schoolInfo || null}
+        currentUserRole={currentUserRole}
+        onStartTrial={onStartTrial}
+        onUpgradePremium={onUpgradePremium}
+        onManageSubscription={() => onNavigate('billing')}
+      />
+
+      {/* Enterprise AI Explainability & Audit Banner Card */}
+      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-5 rounded-2xl shadow-sm border border-indigo-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-amber-300 shrink-0 shadow-inner">
+            <Brain className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="font-bold text-sm text-white">Enterprise AI Explainability & Decision Audit</h3>
+              <span className="text-[10px] bg-amber-400/20 text-amber-300 font-bold px-2 py-0.5 rounded-full border border-amber-400/30 flex items-center gap-1">
+                <Sparkles className="w-3 h-3" /> No Black Box
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 font-medium mt-0.5">
+              Inspect transparent AI reasoning, confidence scores, candidate scoring cards, and decision audit logs for every timetable optimization & proxy assignment.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          id="open-ai-explainability-dashboard-btn"
+          onClick={() => setIsExplainabilityOpen(true)}
+          className="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow-sm transition-all cursor-pointer shrink-0 self-stretch sm:self-auto justify-center border border-indigo-400/30"
+        >
+          <Brain className="w-4 h-4 text-amber-300" />
+          <span>Open AI Explainability Panel</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
       </div>
 
       {/* Real-Time Automatic Validation Center Panel */}
@@ -857,6 +972,17 @@ export default function DashboardView({
         </div>
 
       </div>
+
+      {/* AI Explainability Panel Modal Overlay */}
+      {isExplainabilityOpen && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 overflow-y-auto p-4 md:p-8">
+          <AIExplainabilityPanel
+            schoolId={schoolInfo?.schoolCode || "SCH_OAKRIDGE"}
+            onClose={() => setIsExplainabilityOpen(false)}
+          />
+        </div>
+      )}
+
     </div>
   );
 }

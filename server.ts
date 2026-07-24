@@ -184,7 +184,7 @@ function saveDb() {
 
 async function startServer() {
   const app = express();
-  const PORT = Number(process.env.PORT) || 3000;
+  const PORT = 3000;
 
   // Enable request payload parsers with raw body verification support for webhook signatures
   app.use(express.json({
@@ -629,7 +629,7 @@ async function startServer() {
       const user = dbData.users.find(u => u.uid === userId);
       const school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
 
-      const trialOffsetSeconds = Math.floor((Date.now() + 7 * 24 * 60 * 60 * 1000) / 1000);
+      const trialOffsetSeconds = Math.floor((Date.now() + 14 * 24 * 60 * 60 * 1000) / 1000);
       const planId = process.env.RAZORPAY_PLAN_ID || 'plan_premium_sms';
 
       let rzp;
@@ -734,7 +734,7 @@ async function startServer() {
       const isTrialSelected = req.body.isTrial !== false;
       const status = isTrialSelected ? 'active_trial' : 'active';
       const trialStart = new Date().toISOString();
-      const durationDays = isTrialSelected ? 7 : 365;
+      const durationDays = isTrialSelected ? 14 : 365;
       const trialEnd = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
 
       if (!user) {
@@ -966,7 +966,7 @@ async function startServer() {
         const isTrialSelected = req.body.isTrial !== false;
         const status = isTrialSelected ? 'active_trial' : 'active';
         const trialStart = new Date().toISOString();
-        const durationDays = isTrialSelected ? 7 : 365;
+        const durationDays = isTrialSelected ? 14 : 365;
         const trialEnd = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
 
         if (!user) {

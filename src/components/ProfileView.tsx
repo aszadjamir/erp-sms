@@ -18,7 +18,8 @@ import {
   Check,
   Eye,
   EyeOff,
-  Database
+  Database,
+  Copy
 } from 'lucide-react';
 import { SchoolUser, SchoolInfo } from '../types';
 import { getSchoolInfo, updateSchoolInfo, updateSchoolUser, updateUserPassword } from '../lib/firebase';
@@ -41,6 +42,7 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
   const [schoolBoard, setSchoolBoard] = useState('CBSE');
   const [schoolAffiliation, setSchoolAffiliation] = useState('');
   const [schoolCity, setSchoolCity] = useState('');
+  const [codeCopied, setCodeCopied] = useState(false);
 
   // Admin User Form State
   const [adminName, setAdminName] = useState('');
@@ -253,9 +255,29 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
                   <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wide">Enterprise Registry Information</p>
                 </div>
               </div>
-              <span className="text-[10px] bg-blue-50 text-blue-700 font-extrabold uppercase px-2.5 py-1 rounded-full border border-blue-200 tracking-wider font-mono">
-                CODE: {schoolCode || 'PENDING'}
-              </span>
+              {schoolCode && (
+                <button
+                  type="button"
+                  id="profile-copy-school-code-btn"
+                  onClick={() => {
+                    navigator.clipboard.writeText(schoolCode);
+                    setCodeCopied(true);
+                    setTimeout(() => setCodeCopied(false), 2000);
+                  }}
+                  title="Copy School Code for Teachers"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-xs font-mono font-extrabold text-blue-700 transition-all cursor-pointer shadow-3xs"
+                >
+                  <Key className="w-3 h-3 text-blue-500" />
+                  <span>CODE: {schoolCode}</span>
+                  {codeCopied ? (
+                    <span className="text-[10px] text-emerald-600 font-extrabold flex items-center gap-0.5 ml-1">
+                      <Check className="w-3 h-3 text-emerald-600" /> Copied!
+                    </span>
+                  ) : (
+                    <Copy className="w-3 h-3 text-blue-400 hover:text-blue-700 ml-1" />
+                  )}
+                </button>
+              )}
             </div>
 
             {schoolAlert && (

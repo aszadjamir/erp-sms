@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Teacher, ProxyAssignment, LeaveRequest, Section, Session } from '../types';
+import { Teacher, ProxyAssignment, LeaveRequest, Section, Session, SchoolInfo, UserRole } from '../types';
 import CalendarHeatmap from './CalendarHeatmap';
+import { computeSchoolSubscription } from '../lib/subscription';
+import { getSessionForClass } from '../utils/classRangeUtils';
 import { 
   Download, 
   Calendar, 
@@ -11,7 +13,8 @@ import {
   History,
   TrendingUp,
   Sliders,
-  Sparkles
+  Sparkles,
+  Lock
 } from 'lucide-react';
 
 interface ReportsViewProps {
@@ -19,14 +22,28 @@ interface ReportsViewProps {
   proxies: ProxyAssignment[];
   leaves: LeaveRequest[];
   sessions: Session[];
+  schoolInfo?: SchoolInfo | null;
+  currentUserRole?: UserRole;
+  onRequirePremium?: (featureName: string) => void;
 }
 
-export default function ReportsView({ teachers, proxies, leaves, sessions }: ReportsViewProps) {
+export default function ReportsView({
+  teachers,
+  proxies,
+  leaves,
+  sessions,
+  schoolInfo,
+  currentUserRole,
+  onRequirePremium,
+}: ReportsViewProps) {
   const [selectedReportType, setSelectedReportType] = useState<'attendance' | 'leaves' | 'proxy' | 'workload' | 'heatmap'>('proxy');
   const [selectedTimeframe, setSelectedTimeframe] = useState<string>('Last 7 Days');
   const [selectedSection, setSelectedSection] = useState<'All' | Section>('All');
   const [selectedSession, setSelectedSession] = useState<string>('All');
   const [isExporting, setIsExporting] = useState<string | null>(null);
+
+  const sub = computeSchoolSubscription(schoolInfo);
+  const isPremium = sub.isPremium;
 
   const timeframes = [
     'Today', 'Yesterday', 'Last 7 Days', 'Last 30 Days', 'Last 90 Days', 
@@ -48,13 +65,21 @@ export default function ReportsView({ teachers, proxies, leaves, sessions }: Rep
   // Filter proxies by section and session
   const filteredProxies = proxies.filter(p => {
     const matchesSection = selectedSection === 'All' || p.section === selectedSection;
-    const matchesSession = selectedSession === 'All' || p.sessionId === selectedSession;
+    const proxyClassSession = p.className ? getSessionForClass(p.className, sessions)?.id : undefined;
+    const matchesSession = selectedSession === 'All' || p.sessionId === selectedSession || proxyClassSession === selectedSession;
     
     return matchesSection && matchesSession;
   });
 
   // Trigger simulated compile and export
   const handleExport = (format: 'PDF' | 'Excel' | 'CSV') => {
+    if (!isPremium) {
+      if (onRequirePremium) {
+        onRequirePremium(`Export ${format}`);
+      }
+      return;
+    }
+
     setIsExporting(format);
     
     // Simulate compilation
@@ -204,9 +229,18 @@ export default function ReportsView({ teachers, proxies, leaves, sessions }: Rep
                   key={format}
                   id={`export-btn-${format.toLowerCase()}`}
                   onClick={() => handleExport(format)}
-                  className="py-1.5 bg-white border border-slate-200 hover:border-blue-500 hover:text-blue-700 text-slate-600 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-colors shadow-xs cursor-pointer"
+                  className={`py-1.5 border rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-colors shadow-xs cursor-pointer ${
+                    isPremium
+                      ? 'bg-white border-slate-200 hover:border-blue-500 hover:text-blue-700 text-slate-600'
+                      : 'bg-slate-100 border-amber-300 text-slate-700 hover:bg-amber-50'
+                  }`}
+                  title={!isPremium ? `Unlock Premium to export ${format}` : `Export ${format}`}
                 >
-                  <Download className="w-3 h-3 text-slate-400" />
+                  {!isPremium ? (
+                    <Lock className="w-3 h-3 text-amber-500 shrink-0" />
+                  ) : (
+                    <Download className="w-3 h-3 text-slate-400 shrink-0" />
+                  )}
                   {format}
                 </button>
               ))}

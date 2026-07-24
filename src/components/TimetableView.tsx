@@ -1,6 +1,15 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { Teacher, TimetableEntry, Section, Session } from '../types';
 import { PERIOD_TIMINGS } from '../data/mockData';
+import { 
+  validateFullTimetable, 
+  validateSingleSlotEdit, 
+  TimetableConflict, 
+  TimetableHealthSummary 
+} from '../utils/timetableValidator';
+import { computeSchoolSubscription } from '../lib/subscription';
+import { getSessionForClass } from '../utils/classRangeUtils';
+import { SchoolInfo, UserRole } from '../types';
 import { 
   Calendar, 
   Clock, 
@@ -15,14 +24,28 @@ import {
   FileText,
   AlertCircle,
   CheckCircle2,
-  Info
+  Info,
+  ShieldCheck,
+  ShieldAlert,
+  Wrench,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  Sliders,
+  Layers,
+  Brain,
+  Lock
 } from 'lucide-react';
+import { AIExplainabilityPanel } from './AIExplainabilityPanel';
 
 interface TimetableViewProps {
   teachers: Teacher[];
   onUpdateTeacher: (teacher: Teacher) => void;
   onBulkUpdateTeachers?: (teachers: Teacher[]) => void;
   sessions: Session[];
+  schoolInfo?: SchoolInfo | null;
+  currentUserRole?: UserRole;
+  onRequirePremium?: (featureName: string) => void;
 }
 
 const DAYS: ('Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday')[] = [
@@ -46,8 +69,18 @@ interface ParsedRow {
   subject: string;
 }
 
-export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateTeachers, sessions }: TimetableViewProps) {
+export default function TimetableView({
+  teachers,
+  onUpdateTeacher,
+  onBulkUpdateTeachers,
+  sessions,
+  schoolInfo,
+  currentUserRole,
+  onRequirePremium,
+}: TimetableViewProps) {
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>(teachers[0]?.id || '');
+  const sub = computeSchoolSubscription(schoolInfo);
+  const isPremium = sub.isPremium;
   
   // Editor modal state
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -56,6 +89,11 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
   const [className, setClassName] = useState('');
   const [subject, setSubject] = useState('');
   const [editingSessionId, setEditingSessionId] = useState('');
+
+  // Conflict Auditor states
+  const [isAuditPanelExpanded, setIsAuditPanelExpanded] = useState(false);
+  const [activeCategoryFilter, setActiveCategoryFilter] = useState<string>('All');
+  const [isExplainabilityOpen, setIsExplainabilityOpen] = useState(false);
 
   // Upload modal states
   const [isUploadOpen, setIsUploadOpen] = useState(false);
@@ -69,6 +107,96 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const selectedTeacher = teachers.find(t => t.id === selectedTeacherId);
+
+  // Determine dynamic max period count across active sessions
+  const maxPeriods = useMemo(() => {
+    let maxP = 8;
+    sessions.forEach(s => {
+      if (s.numberOfPeriods && s.numberOfPeriods > maxP) maxP = s.numberOfPeriods;
+      s.timings?.forEach(t => {
+        if (t.type === 'Period' && t.periodNumber && t.periodNumber > maxP) maxP = t.periodNumber;
+      });
+    });
+    teachers.forEach(t => {
+      t.timetable.forEach(e => {
+        if (e.period > maxP) maxP = e.period;
+      });
+    });
+    return maxP;
+  }, [sessions, teachers]);
+
+  // Comprehensive Timetable Audit
+  const auditResult = useMemo(() => {
+    return validateFullTimetable(teachers, sessions, {
+      enforceSessionBoundaries: true,
+      maxDailyPeriodsPerTeacher: 6,
+      maxWeeklyPeriodsPerTeacher: 30
+    });
+  }, [teachers, sessions]);
+
+  // Live Slot Validation during modal editing
+  const liveSlotValidation = useMemo(() => {
+    if (!isEditorOpen || !selectedTeacherId) return { isValid: true, conflicts: [] };
+    return validateSingleSlotEdit(
+      selectedTeacherId,
+      editingDay,
+      editingPeriod,
+      className,
+      subject,
+      editingSessionId,
+      teachers,
+      sessions
+    );
+  }, [isEditorOpen, selectedTeacherId, editingDay, editingPeriod, className, subject, editingSessionId, teachers, sessions]);
+
+  // Handler to perform batch auto-repair of timetable conflicts
+  const handleAutoRepairAll = () => {
+    if (!isPremium) {
+      if (onRequirePremium) onRequirePremium('AI Auto Repair');
+      return;
+    }
+
+    if (!onBulkUpdateTeachers) {
+      alert('Bulk update handler is not configured.');
+      return;
+    }
+
+    const conflictsWithRepair = auditResult.conflicts.filter(c => c.repairOption);
+    if (conflictsWithRepair.length === 0) {
+      alert('No auto-repairable conflicts found in current timetable.');
+      return;
+    }
+
+    const updatedTeachersMap = new Map<string, Teacher>(teachers.map(t => [t.id, { ...t, timetable: [...t.timetable] }]));
+
+    let repairedCount = 0;
+    conflictsWithRepair.forEach(conflict => {
+      const option = conflict.repairOption;
+      if (!option) return;
+
+      if (option.type === 'ReassignTeacher' && option.originalTeacherId && option.suggestedTeacherId) {
+        const origTeacher = updatedTeachersMap.get(option.originalTeacherId);
+        const newTeacher = updatedTeachersMap.get(option.suggestedTeacherId);
+
+        if (origTeacher && newTeacher) {
+          // Find entry to move
+          const entryIdx = origTeacher.timetable.findIndex(e => e.day === conflict.day && e.period === conflict.period);
+          if (entryIdx !== -1) {
+            const [entryToMove] = origTeacher.timetable.splice(entryIdx, 1);
+            newTeacher.timetable.push({ ...entryToMove });
+            repairedCount++;
+          }
+        }
+      }
+    });
+
+    if (repairedCount > 0) {
+      onBulkUpdateTeachers(Array.from(updatedTeachersMap.values()));
+      alert(`Auto-Repaired ${repairedCount} timetable conflict(s) successfully!`);
+    } else {
+      alert('Could not apply automatic repair. Please adjust slots manually.');
+    }
+  };
 
   const resetUploadState = () => {
     setInputText('');
@@ -116,13 +244,14 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
 
     // If inputs are not empty, insert the new slot
     if (className.trim() && subject.trim()) {
+      const autoClassSession = getSessionForClass(className.trim(), sessions)?.id;
       const newEntry: TimetableEntry = {
         day: editingDay,
         period: editingPeriod,
         className: className.trim(),
         subject: subject.trim(),
         time: PERIOD_TIMINGS[editingPeriod] || '',
-        sessionId: editingSessionId || selectedTeacher.sessions?.[0] || (selectedTeacher.section === 'Secondary' ? 'SES002' : 'SES001'),
+        sessionId: autoClassSession || editingSessionId || selectedTeacher.sessions?.[0] || (selectedTeacher.section === 'Secondary' ? 'SES002' : 'SES001'),
       };
       updatedTimetable.push(newEntry);
     }
@@ -476,9 +605,21 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
       {/* Header Panel */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 id="timetable-title" className="text-2xl font-bold text-gray-900 tracking-tight">Weekly Timetable Planner</h2>
+          <div className="flex items-center gap-2">
+            <h2 id="timetable-title" className="text-2xl font-bold text-gray-900 tracking-tight">Weekly Timetable Planner</h2>
+            <span className={`text-xs font-black px-2.5 py-0.5 rounded-full border shadow-3xs flex items-center gap-1 ${
+              auditResult.summary.healthScore >= 90
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : auditResult.summary.healthScore >= 70
+                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                : 'bg-rose-50 text-rose-700 border-rose-200 animate-pulse'
+            }`}>
+              <ShieldCheck className="w-3.5 h-3.5" />
+              {auditResult.summary.healthScore}% Timetable Health Score
+            </span>
+          </div>
           <p className="text-gray-500 text-sm mt-1">
-            Map teacher timetables, define periods, and configure active lessons. Click on cells to edit.
+            Map teacher timetables, inspect conflicts in real time, and auto-repair schedule collisions across all sessions.
           </p>
         </div>
 
@@ -498,6 +639,183 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
             ))}
           </select>
         </div>
+      </div>
+
+      {/* Production Timetable Health Auditor Dashboard Card */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-150">
+          <div className="flex items-center gap-3">
+            <div className={`p-2.5 rounded-xl border ${
+              auditResult.summary.criticalConflicts > 0
+                ? 'bg-rose-50 border-rose-200 text-rose-600'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-600'
+            }`}>
+              {auditResult.summary.criticalConflicts > 0 ? (
+                <ShieldAlert className="w-5 h-5" />
+              ) : (
+                <ShieldCheck className="w-5 h-5" />
+              )}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-black text-slate-800">Conflict Engine Audit</h3>
+                <span className="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">
+                  {auditResult.summary.totalEntries} Total Scheduled Slots
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 font-medium">
+                Real-time validation for double bookings, leave conflicts, session boundary violations & workload thresholds.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-stretch sm:self-auto shrink-0">
+            <button
+              type="button"
+              id="ai-explainability-btn"
+              onClick={() => {
+                if (!isPremium) {
+                  if (onRequirePremium) onRequirePremium('AI Explainability Panel');
+                  return;
+                }
+                setIsExplainabilityOpen(true);
+              }}
+              className="flex items-center gap-1.5 bg-gradient-to-r from-indigo-600 to-slate-800 hover:from-indigo-700 hover:to-slate-900 text-white font-bold py-1.5 px-3 rounded-xl text-xs shadow-xs transition-all cursor-pointer border border-indigo-400/30"
+            >
+              {!isPremium ? <Lock className="w-4 h-4 text-amber-300" /> : <Brain className="w-4 h-4 text-amber-300" />}
+              <span>AI Explainability Panel</span>
+            </button>
+
+            {auditResult.conflicts.some(c => c.repairOption) && (
+              <button
+                type="button"
+                id="auto-repair-timetable-btn"
+                onClick={handleAutoRepairAll}
+                className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-1.5 px-3 rounded-xl text-xs shadow-3xs transition-all cursor-pointer"
+              >
+                {!isPremium ? <Lock className="w-3.5 h-3.5 text-amber-300" /> : <Wrench className="w-3.5 h-3.5" />}
+                <span>Auto-Repair ({auditResult.conflicts.filter(c => c.repairOption).length})</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              id="toggle-timetable-audit-btn"
+              onClick={() => setIsAuditPanelExpanded(!isAuditPanelExpanded)}
+              className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-1.5 px-3 rounded-xl text-xs transition-all cursor-pointer"
+            >
+              <span>{isAuditPanelExpanded ? 'Hide Auditor Details' : 'View Conflict Report'}</span>
+              {isAuditPanelExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Audit Metrics Widgets Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <span className="text-[10px] font-bold text-slate-400 uppercase block">Teachers</span>
+            <span className="text-lg font-black text-slate-800">{auditResult.summary.totalTeachers}</span>
+          </div>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <span className="text-[10px] font-bold text-slate-400 uppercase block">Classes</span>
+            <span className="text-lg font-black text-slate-800">{auditResult.summary.totalClasses}</span>
+          </div>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <span className="text-[10px] font-bold text-slate-400 uppercase block">Rooms</span>
+            <span className="text-lg font-black text-slate-800">{auditResult.summary.totalRooms}</span>
+          </div>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <span className="text-[10px] font-bold text-slate-400 uppercase block">Total Conflicts</span>
+            <span className={`text-lg font-black ${auditResult.summary.totalConflicts > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+              {auditResult.summary.totalConflicts}
+            </span>
+          </div>
+          <div className="bg-rose-50/50 p-3 rounded-xl border border-rose-100">
+            <span className="text-[10px] font-bold text-rose-600 uppercase block">Critical Collisions</span>
+            <span className="text-lg font-black text-rose-700">{auditResult.summary.criticalConflicts}</span>
+          </div>
+          <div className="bg-amber-50/50 p-3 rounded-xl border border-amber-100">
+            <span className="text-[10px] font-bold text-amber-600 uppercase block">Warnings</span>
+            <span className="text-lg font-black text-amber-700">{auditResult.summary.warningConflicts}</span>
+          </div>
+        </div>
+
+        {/* Detailed Conflicts Breakdown Table */}
+        {isAuditPanelExpanded && (
+          <div className="space-y-3 pt-3 border-t border-slate-150 animate-in fade-in duration-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-700">Detailed Conflict Audit Log:</span>
+              <div className="flex flex-wrap gap-1">
+                {['All', 'TeacherOverlap', 'ClassroomOverlap', 'ClassOverlap', 'LeaveConflict', 'WorkloadExceeded', 'SubjectQualification', 'SessionMismatch'].map(cat => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setActiveCategoryFilter(cat)}
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-all cursor-pointer ${
+                      activeCategoryFilter === cat
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {auditResult.conflicts.filter(c => activeCategoryFilter === 'All' || c.category === activeCategoryFilter).length === 0 ? (
+              <div className="p-4 bg-emerald-50/60 rounded-xl border border-emerald-200 text-center text-xs text-emerald-800 font-bold flex items-center justify-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                No conflicts found for this category! All scheduled assignments are valid.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                {auditResult.conflicts
+                  .filter(c => activeCategoryFilter === 'All' || c.category === activeCategoryFilter)
+                  .map(conflict => (
+                    <div
+                      key={conflict.id}
+                      className={`p-3 rounded-xl border text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 ${
+                        conflict.severity === 'Critical'
+                          ? 'bg-rose-50/70 border-rose-200 text-rose-900'
+                          : 'bg-amber-50/70 border-amber-200 text-amber-900'
+                      }`}
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-md border ${
+                            conflict.severity === 'Critical'
+                              ? 'bg-rose-600 text-white border-rose-700'
+                              : 'bg-amber-500 text-white border-amber-600'
+                          }`}>
+                            {conflict.severity} • {conflict.category}
+                          </span>
+                          <span className="font-bold text-slate-800">{conflict.title}</span>
+                          <span className="text-[10px] text-slate-500 font-mono">({conflict.day} Period {conflict.period})</span>
+                        </div>
+                        <p className="text-[11px] font-medium text-slate-700">{conflict.description}</p>
+                        {conflict.suggestedResolution && (
+                          <p className="text-[10px] text-indigo-700 font-bold mt-0.5 flex items-center gap-1">
+                            <Info className="w-3 h-3 text-indigo-500 shrink-0" />
+                            {conflict.suggestedResolution}
+                          </p>
+                        )}
+                      </div>
+
+                      {conflict.repairOption && (
+                        <div className="shrink-0 bg-white p-2 rounded-lg border border-slate-200 text-right">
+                          <span className="block text-[9px] font-extrabold text-emerald-600 uppercase">Auto-Repair Suggestion</span>
+                          <span className="text-[10px] font-bold text-slate-800">
+                            Reassign to: {conflict.repairOption.suggestedTeacherName || conflict.repairOption.suggestedRoom}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {selectedTeacher ? (
@@ -542,14 +860,14 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/50">
                   <th className="py-3 px-4 font-semibold text-slate-500 w-28 text-left">WEEKDAY</th>
-                  {Array.from({ length: 8 }).map((_, idx) => {
+                  {Array.from({ length: maxPeriods }).map((_, idx) => {
                     const periodNum = idx + 1;
                     const isLunch = periodNum === 5;
                     return (
                       <th key={periodNum} className="py-3 px-2 text-center border-l border-slate-200/50">
                         <span className="block font-semibold text-slate-700">Period {periodNum}</span>
                         <span className="text-[9px] text-slate-400 font-medium block mt-0.5">
-                          {isLunch ? 'LUNCH BREAK' : PERIOD_TIMINGS[periodNum]}
+                          {isLunch ? 'LUNCH BREAK' : (PERIOD_TIMINGS[periodNum] || `Slot ${periodNum}`)}
                         </span>
                       </th>
                     );
@@ -563,7 +881,7 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
                       {day.substring(0, 3)}
                     </td>
                     
-                    {Array.from({ length: 8 }).map((_, idx) => {
+                    {Array.from({ length: maxPeriods }).map((_, idx) => {
                       const periodNum = idx + 1;
                       const isLunch = periodNum === 5;
                       
@@ -571,6 +889,13 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
                       const slotEntry = selectedTeacher.timetable.find(
                         entry => entry.day === day && entry.period === periodNum
                       );
+
+                      // Find if this specific slot has any critical or warning conflicts in audit
+                      const slotConflicts = auditResult.conflicts.filter(
+                        c => c.day === day && c.period === periodNum && (c.teacherId === selectedTeacher.id || (slotEntry && c.className === slotEntry.className))
+                      );
+                      const hasCritical = slotConflicts.some(c => c.severity === 'Critical');
+                      const hasWarning = slotConflicts.some(c => c.severity === 'Warning');
 
                       if (isLunch) {
                         return (
@@ -580,19 +905,30 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
                         );
                       }
 
+                      let cellBgClass = 'hover:bg-slate-50/80 text-slate-300';
+                      if (slotEntry) {
+                        if (hasCritical) {
+                          cellBgClass = 'bg-rose-50 text-rose-900 border-2 border-rose-400 hover:bg-rose-100';
+                        } else if (hasWarning) {
+                          cellBgClass = 'bg-amber-50 text-amber-900 border-2 border-amber-300 hover:bg-amber-100';
+                        } else {
+                          cellBgClass = 'bg-blue-50/30 text-blue-800 hover:bg-blue-50/60 border-l border-r border-blue-100/60';
+                        }
+                      }
+
                       return (
                         <td 
                           key={periodNum}
                           id={`timetable-cell-${day.toLowerCase()}-p${periodNum}`}
                           onClick={() => handleCellClick(day, periodNum)}
-                          className={`p-2 border-l border-slate-200 text-center cursor-pointer transition-all ${
-                            slotEntry 
-                              ? 'bg-blue-50/25 text-blue-800 hover:bg-blue-50/45 border-l border-r border-blue-100/50' 
-                              : 'hover:bg-slate-50/80 text-slate-300'
-                          }`}
+                          title={slotConflicts.map(c => c.description).join(' | ') || (slotEntry ? `${slotEntry.className} - ${slotEntry.subject}` : 'Click to schedule')}
+                          className={`p-2 border-l border-slate-200 text-center cursor-pointer transition-all ${cellBgClass}`}
                         >
                           {slotEntry ? (
-                            <div className="space-y-0.5">
+                            <div className="space-y-0.5 relative">
+                              {hasCritical && (
+                                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-rose-600 animate-ping" />
+                              )}
                               <span className="block font-bold text-slate-800 text-[11px]">
                                 Class {slotEntry.className}
                               </span>
@@ -685,6 +1021,21 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
                   ))}
                 </select>
               </div>
+
+              {/* Live Conflict Detection Alert */}
+              {liveSlotValidation.conflicts.length > 0 && (
+                <div className="space-y-1.5 p-3 rounded-xl border bg-rose-50 border-rose-200">
+                  <div className="flex items-center gap-1.5 text-rose-700 text-xs font-bold">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>Schedule Conflict Warning</span>
+                  </div>
+                  {liveSlotValidation.conflicts.map((conf, i) => (
+                    <p key={i} className="text-[11px] text-rose-800 font-medium leading-tight">
+                      • {conf.description}
+                    </p>
+                  ))}
+                </div>
+              )}
 
               <div className="flex justify-between items-center pt-4 border-t border-slate-200">
                 {/* Delete button only if editing existing slot */}
@@ -1019,6 +1370,16 @@ export default function TimetableView({ teachers, onUpdateTeacher, onBulkUpdateT
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* AI Explainability Panel Modal Overlay */}
+      {isExplainabilityOpen && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 overflow-y-auto p-4 md:p-8">
+          <AIExplainabilityPanel
+            schoolId="SCH_OAKRIDGE"
+            onClose={() => setIsExplainabilityOpen(false)}
+          />
         </div>
       )}
 

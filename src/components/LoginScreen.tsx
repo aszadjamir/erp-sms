@@ -1283,50 +1283,48 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                     </div>
                   </div>
 
-                  {/* School Email & School Phone */}
+                  {/* School Email & School Phone (Locked from Step 1, unlock via Go Back) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="text-xs font-semibold text-slate-600 block mb-1.5">Official Contact Email</label>
+                      <div className="flex justify-between items-center mb-1.5">
+                        <label className="text-xs font-semibold text-slate-600 block">Official Contact Email</label>
+                        <span className="text-[9px] bg-slate-100 text-slate-500 font-bold px-1.5 py-0.5 rounded flex items-center gap-1 border border-slate-200">
+                          <Lock className="w-2.5 h-2.5" /> Locked (Step 1)
+                        </span>
+                      </div>
                       <div className="relative">
                         <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
                         <input
                           type="email"
                           required
+                          readOnly
                           placeholder="info@oakridge.edu"
                           value={schoolContactEmail}
-                          onChange={e => setSchoolContactEmail(e.target.value)}
-                          className="w-full pl-10 pr-4 py-3 text-sm border border-slate-200 bg-slate-50/50 hover:bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-3xs"
+                          className="w-full pl-10 pr-4 py-3 text-sm border border-slate-200 bg-slate-100/70 text-slate-600 font-semibold rounded-xl cursor-not-allowed focus:outline-none"
                         />
                       </div>
+                      <p className="text-[10px] text-slate-400 mt-1">Click "Go back" to modify Admin email.</p>
                     </div>
 
                     <div>
-                      <label className="text-xs font-semibold text-slate-600 block mb-1.5">School Phone Number</label>
+                      <div className="flex justify-between items-center mb-1.5">
+                        <label className="text-xs font-semibold text-slate-600 block">School Phone Number</label>
+                        <span className="text-[9px] bg-slate-100 text-slate-500 font-bold px-1.5 py-0.5 rounded flex items-center gap-1 border border-slate-200">
+                          <Lock className="w-2.5 h-2.5" /> Locked (Step 1)
+                        </span>
+                      </div>
                       <div className="relative">
                         <Phone className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
                         <input
                           type="tel"
                           required
+                          readOnly
                           placeholder="4023000500"
                           value={schoolPhone}
-                          onChange={e => {
-                            const numeric = e.target.value.replace(/[^0-9]/g, '').slice(0, 10);
-                            setSchoolPhone(numeric);
-                          }}
-                          onBlur={() => setSchoolPhoneTouched(true)}
-                          className={`w-full pl-10 pr-4 py-3 text-sm border rounded-xl focus:outline-none focus:ring-2 transition-all shadow-3xs ${
-                            schoolPhoneTouched && schoolPhone.length !== 10
-                              ? 'border-red-300 focus:ring-red-500 bg-red-50/10'
-                              : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-500 bg-slate-50/50 hover:bg-white'
-                          }`}
+                          className="w-full pl-10 pr-4 py-3 text-sm border border-slate-200 bg-slate-100/70 text-slate-600 font-semibold rounded-xl cursor-not-allowed focus:outline-none"
                         />
                       </div>
-                      {schoolPhoneTouched && schoolPhone.length !== 10 && (
-                        <p className="text-[11px] text-red-600 font-bold mt-1.5 flex items-center gap-1 leading-tight">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          Please enter a valid 10-digit mobile number
-                        </p>
-                      )}
+                      <p className="text-[10px] text-slate-400 mt-1">Click "Go back" to modify Admin phone.</p>
                     </div>
                   </div>
 
@@ -1619,16 +1617,16 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
           {/* Pricing Cards Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch pt-4">
             
-            {/* Plan 1: 7-Day Free Trial (HIGHLIGHTED CARD) */}
+            {/* Plan 1: 14-Day Free Trial (HIGHLIGHTED CARD) */}
             <div className="bg-slate-950 text-white border-2 border-blue-500 rounded-2xl p-8 shadow-xl shadow-blue-500/10 flex flex-col justify-between transform md:-translate-y-4 relative z-10">
               <div className="absolute top-0 right-6 -translate-y-1/2 bg-blue-600 text-white text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-full shadow-sm">
                 Recommended / Trial
               </div>
               <div>
-                <span className="text-[10px] font-extrabold text-blue-400 uppercase tracking-widest">7-Day Free Trial</span>
+                <span className="text-[10px] font-extrabold text-blue-400 uppercase tracking-widest">14-Day Free Trial</span>
                 <div className="flex items-baseline mt-2">
                   <span className="text-3xl font-black tracking-tight">₹0</span>
-                  <span className="text-xs text-slate-400 ml-1.5 font-bold">/ week trial</span>
+                  <span className="text-xs text-slate-400 ml-1.5 font-bold">/ 14-day trial</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-3 leading-relaxed">
                   Experience full substitute automation. Ideal for individual coordinators trying out the proxy auto-allocator with zero risk.
@@ -1805,7 +1803,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 },
                 {
                   q: "Does the Free Trial require a credit card?",
-                  a: "No, you can sign up for the 7-Day Free Trial using just your verified school email."
+                  a: "No, you can sign up for the 14-Day Free Trial using just your verified school email."
                 },
                 {
                   q: "What is a multi-tenant cluster?",

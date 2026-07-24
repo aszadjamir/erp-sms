@@ -21,6 +21,7 @@ import {
   query, 
   where,
   deleteDoc,
+  runTransaction,
   Firestore
 } from 'firebase/firestore';
 
@@ -207,7 +208,7 @@ const initMockSchoolsAndUsers = () => {
         name: 'Mrs. Neha Sharma',
         role: 'Teacher',
         schoolId: 'SCH_OAKRIDGE',
-        teacherId: 'EMP101',
+        teacherId: 'SCH001-T001',
         createdAt: new Date().toISOString()
       },
       {
@@ -243,13 +244,13 @@ const initMockSchoolsAndUsers = () => {
       teachers: INITIAL_TEACHERS,
       sessions: INITIAL_SESSIONS,
       attendance: INITIAL_TEACHERS.map(t => {
-        const defaultSess = t.id === 'EMP101' ? ['SES001', 'SES002'] : (t.section === 'Secondary' ? ['SES002'] : ['SES001']);
+        const defaultSess = t.id === 'SCH001-T001' ? ['SES001', 'SES002'] : (t.section === 'Secondary' ? ['SES002'] : ['SES001']);
         return defaultSess.map(sId => ({
           id: `ATT_${t.id}_${sId}`,
           teacherId: t.id,
           sessionId: sId,
           date: '2026-07-17',
-          status: t.id === 'EMP109' ? 'Absent' as const : 'Present' as const
+          status: t.id === 'SCH001-T009' ? 'Absent' as const : 'Present' as const
         }));
       }).flat(),
       leaves: INITIAL_LEAVES,
@@ -392,6 +393,13 @@ export const createSchool = async (
   adminUid?: string
 ): Promise<SchoolInfo> => {
   const code = schoolCode.toUpperCase().trim();
+
+  // Enforce unique School Code check
+  const existingSchool = await findSchoolByCode(code);
+  if (existingSchool && existingSchool.schoolId !== adminUid) {
+    throw new Error(`School Code "${code}" is already registered by another institution. School Codes must be globally unique across the platform.`);
+  }
+
   const schoolId = adminUid || `SCH_${code}_${Math.floor(Math.random() * 9000 + 1000)}`;
 
   const newSchool: SchoolInfo = {
@@ -838,6 +846,62 @@ export const resetSchoolDatabase = async (schoolId: string): Promise<void> => {
 
 // --- AUTHENTICATION API SERVICES ---
 
+/**
+ * Atomic Sequential Teacher ID Generator per School (Format: SCH001-T001, SCH001-T002)
+ * Uses Firestore Transactions or atomic counter to guarantee uniqueness during concurrent registrations.
+ */
+export const generateNextTeacherId = async (schoolId: string, schoolCode?: string): Promise<string> => {
+  let prefix = 'SCH001';
+  if (schoolCode && schoolCode.trim()) {
+    const clean = schoolCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    prefix = clean.length >= 3 ? clean : 'SCH001';
+  } else if (schoolId) {
+    const school = await getSchoolInfo(schoolId);
+    if (school && school.schoolCode) {
+      const clean = school.schoolCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      prefix = clean.length >= 3 ? clean : 'SCH001';
+    }
+  }
+
+  if (db) {
+    try {
+      const counterRef = doc(db, 'schools', schoolId, 'counters', 'teacherCounter');
+      const nextId = await runTransaction(db, async (transaction) => {
+        const counterSnap = await transaction.get(counterRef);
+        let currentCount = 0;
+        if (counterSnap.exists()) {
+          currentCount = counterSnap.data().count || 0;
+        } else {
+          const teachersSnap = await getDocs(collection(db!, 'schools', schoolId, 'teachers'));
+          currentCount = teachersSnap.size;
+        }
+        const newCount = currentCount + 1;
+        transaction.set(counterRef, { count: newCount, updatedAt: new Date().toISOString() }, { merge: true });
+        return `${prefix}-T${String(newCount).padStart(3, '0')}`;
+      });
+      return nextId;
+    } catch (err) {
+      console.warn("⚠️ Firestore transaction for Teacher ID failed. Falling back to local atomic counter:", err);
+    }
+  }
+
+  // Simulation mode atomic counter
+  const counterKey = `teacher_counter_${schoolId}`;
+  let current = parseInt(localStorage.getItem(counterKey) || '0', 10);
+  if (current === 0) {
+    const stateStr = localStorage.getItem(`school_state_${schoolId}`);
+    if (stateStr) {
+      try {
+        const state = JSON.parse(stateStr);
+        current = state.teachers ? state.teachers.length : 0;
+      } catch (e) {}
+    }
+  }
+  current += 1;
+  localStorage.setItem(counterKey, String(current));
+  return `${prefix}-T${String(current).padStart(3, '0')}`;
+};
+
 export const registerUser = async (
   email: string, 
   password: string, 
@@ -876,18 +940,10 @@ export const registerUser = async (
         throw new Error("Password must be at least 8 characters long.");
       }
 
-      // Auto-generate employee code (EMP ID) for Teacher role
+      // Auto-generate unique Teacher ID for Teacher role (Format: SCH001-T001)
       let finalTeacherId = teacherId;
       if (role === 'Teacher' && !finalTeacherId) {
-        let staffCount = 0;
-        try {
-          const snap = await withTimeout(getDocs(collection(db, 'schools', finalSchoolId, 'teachers')));
-          staffCount = snap.size;
-        } catch (e) {
-          console.warn("Could not count teachers in Firestore:", e);
-        }
-        const schoolPrefix = finalSchoolCode ? finalSchoolCode.toUpperCase() : 'SCH';
-        finalTeacherId = `${schoolPrefix}-EMP-${String(staffCount + 1).padStart(3, '0')}`;
+        finalTeacherId = await generateNextTeacherId(finalSchoolId, finalSchoolCode);
       }
 
       // Create actual user with Firebase Authentication
@@ -972,16 +1028,7 @@ export const registerUser = async (
 
   let finalTeacherId = teacherId;
   if (role === 'Teacher' && !finalTeacherId) {
-    let staffCount = 0;
-    const stateStr = localStorage.getItem(`school_state_${finalSchoolId}`);
-    if (stateStr) {
-      const state = JSON.parse(stateStr);
-      if (state && state.teachers) {
-        staffCount = state.teachers.length;
-      }
-    }
-    const schoolPrefix = finalSchoolCode ? finalSchoolCode.toUpperCase() : 'SCH';
-    finalTeacherId = `${schoolPrefix}-EMP-${String(staffCount + 1).padStart(3, '0')}`;
+    finalTeacherId = await generateNextTeacherId(finalSchoolId, finalSchoolCode);
   }
 
   const uid = `uid_${Math.floor(Math.random() * 900000 + 100000)}`;

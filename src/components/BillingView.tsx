@@ -247,7 +247,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
 
     const isTrialSelected = checkoutIsTrial;
     const resolvedStatus = isTrialSelected ? 'active_trial' : 'active';
-    const resolvedDays = isTrialSelected ? 7 : 365;
+    const resolvedDays = isTrialSelected ? 14 : 365;
 
     // 1. Instantly write to localStorage to persist user's purchase on client-side
     localStorage.setItem('school_subscription_status', resolvedStatus);
@@ -280,7 +280,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     });
 
     // 5. Update the Success Alert message banner with high fidelity detail
-    const planTypeLabel = isTrialSelected ? 'Institutional Free Trial (7 Days)' : "institution's premium license";
+    const planTypeLabel = isTrialSelected ? 'Institutional Free Trial (14 Days)' : "institution's premium license";
     setSuccessMsg(`Payment Processed Successfully! Payment ID: ${paymentId}. Your ${planTypeLabel} has been activated on the browser ledger.`);
     setActiveTab('status');
   };
@@ -406,7 +406,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
         currency: currency || 'INR',
         name: 'erp-sms Premium Plan',
         description: isTrial 
-          ? 'Premium Plan Activation - ₹1,999 / month (7-Day Trial)' 
+          ? 'Premium Plan Activation - ₹1,999 / month (14-Day Trial)' 
           : 'Premium Plan One-Time Activation - ₹1,999',
         image: 'https://cdn.pixabay.com/photo/2015/05/15/09/13/school-767980_1280.png',
         order_id: orderId,
@@ -479,7 +479,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     if (status === 'active' || status === 'trialing' || status === 'active_trial') {
       const renewalDate = billingInfo?.trial_end 
         ? new Date(billingInfo.trial_end)
-        : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
       const currentDate = new Date();
       
       const daysLeft = Math.max(0, Math.ceil((renewalDate.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24)));
@@ -636,7 +636,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                     </h4>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-2 font-medium leading-normal">
-                    Automatic billing cycle activates after the 7-day free trial period. No charges apply during trial.
+                    Automatic billing cycle activates after the 14-day free trial period. No charges apply during trial.
                   </p>
                 </div>
 
@@ -719,7 +719,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                           <span className="text-xs text-slate-500 font-bold">/ month</span>
                         </div>
                         <span className="inline-block mt-2 px-2.5 py-0.5 bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black rounded-full uppercase tracking-wider">
-                          7-Day Trial Included
+                          14-Day Trial Included
                         </span>
                       </div>
                     </div>
@@ -759,7 +759,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                       ) : (
                         <Zap className="w-4 h-4 fill-white text-white" />
                       )}
-                      {planDetails.isPremium ? 'Active Plan Running' : 'Activate with 7-Day Trial'}
+                      {planDetails.isPremium ? 'Active Plan Running' : 'Activate with 14-Day Trial'}
                     </button>
                     {!planDetails.isPremium && (
                       <p className="text-[10px] text-slate-400 text-center mt-2.5 font-medium">

@@ -44,6 +44,7 @@ import StudentParentView from './components/StudentParentView';
 import BillingView from './components/BillingView';
 import SubscriptionGuard from './components/SubscriptionGuard';
 import ProfileView from './components/ProfileView';
+import { UnlockPremiumModal } from './components/UnlockPremiumModal';
 
 // Firebase & Multi-Tenant backend API
 import { 
@@ -76,7 +77,10 @@ import {
   School as SchoolIcon,
   User as UserIcon,
   CreditCard,
-  Crown
+  Crown,
+  Copy,
+  Check,
+  Key
 } from 'lucide-react';
 
 export default function App() {
@@ -87,6 +91,7 @@ export default function App() {
   });
 
   const [schoolInfo, setSchoolInfo] = useState<SchoolInfo | null>(null);
+  const [codeCopied, setCodeCopied] = useState(false);
 
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>(() => {
     return localStorage.getItem('school_subscription_status') || 'unsubscribed';
@@ -103,6 +108,31 @@ export default function App() {
   const isPremium = useMemo(() => {
     return subscriptionStatus === 'active_trial' || subscriptionStatus === 'active';
   }, [subscriptionStatus]);
+
+  const fullSchoolInfo: SchoolInfo | null = useMemo(() => {
+    if (!schoolInfo && !currentUser?.schoolId) return null;
+    return {
+      id: schoolInfo?.id || currentUser?.schoolId || 'SCH001',
+      name: schoolInfo?.name || 'School Shuffle ERP',
+      schoolCode: schoolInfo?.schoolCode || 'SCH001',
+      address: schoolInfo?.address || 'Main Campus',
+      contactEmail: schoolInfo?.contactEmail || currentUser?.email || 'admin@school.com',
+      plan: (subscriptionStatus === 'active' ? 'Premium' : 'Free') as any,
+      trialActive: subscriptionStatus === 'active_trial',
+      trialUsed: hasActivatedTrial,
+      trialStartDate: trialStartDate || undefined,
+      subscriptionStatus: subscriptionStatus as any,
+    };
+  }, [schoolInfo, currentUser, subscriptionStatus, hasActivatedTrial, trialStartDate]);
+
+  const [premiumModalState, setPremiumModalState] = useState<{
+    isOpen: boolean;
+    featureName?: string;
+  }>({ isOpen: false });
+
+  const handleRequirePremium = (featureName?: string) => {
+    setPremiumModalState({ isOpen: true, featureName });
+  };
 
   const guardUser = useMemo(() => {
     return {
@@ -808,6 +838,29 @@ export default function App() {
               <p className="text-xs font-semibold text-blue-600 flex items-center gap-1">
                 <SchoolIcon className="w-3 h-3 text-blue-500" /> {schoolInfo?.name || 'School Tenant'}
               </p>
+              {schoolInfo?.schoolCode && (
+                <button
+                  type="button"
+                  id="header-copy-school-code-btn"
+                  onClick={() => {
+                    navigator.clipboard.writeText(schoolInfo.schoolCode);
+                    setCodeCopied(true);
+                    setTimeout(() => setCodeCopied(false), 2000);
+                  }}
+                  title="Click to copy School Code to share with teachers"
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-blue-50 hover:border-blue-300 border border-slate-200 text-[10px] font-mono font-bold text-slate-700 transition-all cursor-pointer shadow-3xs"
+                >
+                  <Key className="w-2.5 h-2.5 text-slate-400" />
+                  <span>CODE: <strong className="text-blue-700">{schoolInfo.schoolCode}</strong></span>
+                  {codeCopied ? (
+                    <span className="text-[9px] text-emerald-600 font-extrabold flex items-center gap-0.5 ml-0.5">
+                      <Check className="w-2.5 h-2.5 text-emerald-600" /> Copied!
+                    </span>
+                  ) : (
+                    <Copy className="w-2.5 h-2.5 text-slate-400 hover:text-blue-600 ml-0.5" />
+                  )}
+                </button>
+              )}
               {isPremium && (
                 <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-3xs animate-pulse ${
                   subscriptionStatus === 'active_trial'
@@ -1097,6 +1150,10 @@ export default function App() {
                   sessionAttendance={sessionAttendance}
                   isRealTimeSync={isRealTimeSync}
                   onToggleRealTimeSync={handleToggleRealTimeSync}
+                  schoolInfo={fullSchoolInfo}
+                  currentUserRole={currentUser.role}
+                  onStartTrial={handleActivateTrial}
+                  onUpgradePremium={handleSelectPayment}
                 />
               )}
 
@@ -1121,6 +1178,9 @@ export default function App() {
                   onUpdateTeacher={handleUpdateTeacher}
                   onBulkUpdateTeachers={handleBulkUpdateTeachers}
                   sessions={sessions}
+                  schoolInfo={fullSchoolInfo}
+                  currentUserRole={currentUser.role}
+                  onRequirePremium={handleRequirePremium}
                 />
               )}
 
@@ -1128,15 +1188,20 @@ export default function App() {
                 <SessionManagementView
                   sessions={sessions}
                   onUpdateSessions={(updated) => {
+                    setSessions(updated);
                     updated.forEach(s => saveSchoolData(currentUser.schoolId, 'sessions', s.id, s));
                   }}
                   teachers={reconciledTeachers}
                   onUpdateTeacher={handleUpdateTeacher}
                   sessionAttendance={sessionAttendance}
                   onUpdateAttendance={(updated) => {
+                    setSessionAttendance(updated);
                     updated.forEach(att => saveSchoolData(currentUser.schoolId, 'attendance', att.id, att));
                   }}
                   dateString={dateString}
+                  currentUserRole={currentUser?.role}
+                  currentUser={currentUser}
+                  onRequirePremium={handleRequirePremium}
                 />
               )}
 
@@ -1154,6 +1219,9 @@ export default function App() {
                   dayOfWeek={dayOfWeek}
                   dateString={dateString}
                   sessions={sessions}
+                  schoolInfo={fullSchoolInfo}
+                  currentUserRole={currentUser.role}
+                  onRequirePremium={handleRequirePremium}
                 />
               )}
 
@@ -1177,6 +1245,9 @@ export default function App() {
                   proxies={proxies}
                   leaves={leaves}
                   sessions={sessions}
+                  schoolInfo={fullSchoolInfo}
+                  currentUserRole={currentUser.role}
+                  onRequirePremium={handleRequirePremium}
                 />
               )}
 
@@ -1218,6 +1289,17 @@ export default function App() {
         setSessionAttendance={wrappedSetSessionAttendance}
         setLeaves={wrappedSetLeaves}
         setProxies={wrappedSetProxies}
+      />
+
+      {/* UNLOCK PREMIUM FEATURE MODAL */}
+      <UnlockPremiumModal
+        isOpen={premiumModalState.isOpen}
+        onClose={() => setPremiumModalState({ isOpen: false })}
+        featureName={premiumModalState.featureName}
+        schoolInfo={fullSchoolInfo}
+        currentUserRole={currentUser?.role}
+        onStartTrial={handleActivateTrial}
+        onUpgradePremium={handleSelectPayment}
       />
     </div>
   </SubscriptionGuard>

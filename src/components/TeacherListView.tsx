@@ -16,9 +16,15 @@ import {
   Award,
   ChevronRight,
   Info,
-  Upload
+  Upload,
+  Download,
+  FileSpreadsheet,
+  Printer,
+  FileText,
+  Briefcase
 } from 'lucide-react';
 import BulkUploadModal from './BulkUploadModal';
+import DepartmentSelect from './DepartmentSelect';
 
 interface TeacherListViewProps {
   teachers: Teacher[];
@@ -48,6 +54,8 @@ export default function TeacherListView({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('All');
   const [selectedStatus, setSelectedStatus] = useState<string>('All');
+  const [selectedSessionId, setSelectedSessionId] = useState<string>('All');
+  const [selectedDesignation, setSelectedDesignation] = useState<string>('All');
   const [viewingTeacher, setViewingTeacher] = useState<Teacher | null>(null);
   
   // Create / Edit state
@@ -59,6 +67,7 @@ export default function TeacherListView({
   // Form Fields
   const [id, setId] = useState('');
   const [name, setName] = useState('');
+  const [designation, setDesignation] = useState('Senior Teacher');
   const [department, setDepartment] = useState('Science');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
@@ -72,8 +81,10 @@ export default function TeacherListView({
   // Open Add Form
   const handleOpenAdd = () => {
     setFormMode('add');
-    setId(`EMP${Math.floor(116 + Math.random() * 100)}`);
+    const nextSeq = teachers.length + 1;
+    setId(`SCH001-T${String(nextSeq).padStart(3, '0')}`);
     setName('');
+    setDesignation('Senior Teacher');
     setDepartment('Science');
     setMobile('');
     setEmail('');
@@ -90,6 +101,7 @@ export default function TeacherListView({
     setEditingTeacherId(t.id);
     setId(t.id);
     setName(t.name);
+    setDesignation(t.designation || 'Senior Teacher');
     setDepartment(t.department);
     setMobile(t.mobile);
     setEmail(t.email);
@@ -107,6 +119,7 @@ export default function TeacherListView({
       const newTeacher: Teacher = {
         id,
         name,
+        designation,
         department,
         mobile,
         email,
@@ -118,30 +131,152 @@ export default function TeacherListView({
         proxyReceived: 0,
         attendanceRate: 100,
         lateArrivals: 0,
-        timetable: [], // starts empty, can edit in timetable tab
-        totalTeachingHours: 0,
-        averageWeeklyHours: 0,
-        extraClasses: 0
+        totalTeachingHours: 24,
+        averageWeeklyHours: 24,
+        extraClasses: 0,
+        timetable: []
       };
       onAddTeacher(newTeacher);
     } else if (formMode === 'edit' && editingTeacherId) {
-      const existing = teachers.find(t => t.id === editingTeacherId)!;
-      const updatedTeacher: Teacher = {
-        ...existing,
-        name,
-        department,
-        mobile,
-        email,
-        subjects,
-        section,
-        leaveBalance,
-      };
-      onUpdateTeacher(updatedTeacher);
-      if (viewingTeacher?.id === editingTeacherId) {
-        setViewingTeacher(updatedTeacher);
+      const existing = teachers.find(t => t.id === editingTeacherId);
+      if (existing) {
+        onUpdateTeacher({
+          ...existing,
+          name,
+          designation,
+          department,
+          mobile,
+          email,
+          subjects,
+          section,
+          leaveBalance
+        });
       }
     }
     setIsFormOpen(false);
+  };
+
+  // Export CSV
+  const handleExportCSV = () => {
+    const headers = ['Employee ID', 'Name', 'Designation', 'Department', 'Wing/Section', 'Mobile', 'Email', 'Subjects', 'Status', 'Attendance Rate', 'Proxies Handled'];
+    const rows = filteredTeachers.map(t => [
+      t.id,
+      `"${t.name.replace(/"/g, '""')}"`,
+      `"${(t.designation || 'Teacher').replace(/"/g, '""')}"`,
+      `"${t.department.replace(/"/g, '""')}"`,
+      t.section,
+      t.mobile,
+      t.email,
+      `"${t.subjects.join(', ').replace(/"/g, '""')}"`,
+      t.status,
+      `${t.attendanceRate}%`,
+      t.proxyCount
+    ]);
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `Teachers_Export_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Export Excel
+  const handleExportExcel = () => {
+    let tableHTML = `<table border="1"><thead><tr>
+      <th>Employee ID</th><th>Name</th><th>Designation</th><th>Department</th><th>Section</th><th>Mobile</th><th>Email</th><th>Subjects</th><th>Status</th><th>Attendance %</th>
+    </tr></thead><tbody>`;
+    filteredTeachers.forEach(t => {
+      tableHTML += `<tr>
+        <td>${t.id}</td>
+        <td>${t.name}</td>
+        <td>${t.designation || 'Teacher'}</td>
+        <td>${t.department}</td>
+        <td>${t.section}</td>
+        <td>${t.mobile}</td>
+        <td>${t.email}</td>
+        <td>${t.subjects.join(', ')}</td>
+        <td>${t.status}</td>
+        <td>${t.attendanceRate}%</td>
+      </tr>`;
+    });
+    tableHTML += '</tbody></table>';
+
+    const blob = new Blob([tableHTML], { type: 'application/vnd.ms-excel' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Teachers_Export_${new Date().toISOString().split('T')[0]}.xls`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Export PDF
+  const handleExportPDF = () => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Teacher Roster Report</title>
+        <style>
+          body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; color: #1e293b; }
+          h2 { margin-bottom: 4px; color: #0f172a; font-size: 20px; }
+          p { color: #64748b; font-size: 12px; margin-top: 0; margin-bottom: 20px; }
+          table { width: 100%; border-collapse: collapse; font-size: 12px; }
+          th, td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; }
+          th { background-color: #f1f5f9; font-weight: bold; color: #334155; }
+          tr:nth-child(even) { background-color: #f8fafc; }
+          .badge { padding: 3px 8px; border-radius: 6px; font-weight: bold; font-size: 10px; display: inline-block; }
+          .present { background-color: #dcfce7; color: #15803d; }
+          .absent { background-color: #ffe4e6; color: #be123c; }
+        </style>
+      </head>
+      <body>
+        <h2>School Shuffle ERP - Teacher Roster & Profiles</h2>
+        <p>Export Date: ${new Date().toLocaleDateString()} • Total Teachers: ${filteredTeachers.length}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Teacher Name</th>
+              <th>Designation</th>
+              <th>Department</th>
+              <th>Wing</th>
+              <th>Subjects</th>
+              <th>Contact</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filteredTeachers.map(t => `
+              <tr>
+                <td><strong>${t.id}</strong></td>
+                <td>${t.name}</td>
+                <td>${t.designation || 'Teacher'}</td>
+                <td>${t.department}</td>
+                <td>${t.section}</td>
+                <td>${t.subjects.join(', ')}</td>
+                <td>${t.mobile} <br/> <small style="color:#64748b">${t.email}</small></td>
+                <td><span class="badge ${t.status === 'Present' ? 'present' : 'absent'}">${t.status}</span></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <script>
+          window.onload = function() { window.print(); }
+        </script>
+      </body>
+      </html>
+    `;
+
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
   };
 
   // Toggle status directly
@@ -156,16 +291,26 @@ export default function TeacherListView({
     }
   };
 
-  // Filter teachers
+  // Filter teachers across Session, Department, Subject, Designation, Section & Status
   const filteredTeachers = teachers.filter(t => {
-    const matchesSearch = t.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          t.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          t.subjects.some(sub => sub.toLowerCase().includes(searchTerm.toLowerCase()));
+    const queryLower = searchTerm.toLowerCase().trim();
+    const matchesSearch = !queryLower || 
+                          t.name.toLowerCase().includes(queryLower) || 
+                          t.id.toLowerCase().includes(queryLower) ||
+                          t.subjects.some(sub => sub.toLowerCase().includes(queryLower)) ||
+                          t.email.toLowerCase().includes(queryLower) ||
+                          t.department.toLowerCase().includes(queryLower) ||
+                          (t.designation && t.designation.toLowerCase().includes(queryLower));
     
     const matchesSection = selectedSection === 'All' || 
                            t.section === selectedSection || 
                            (t.sections && t.sections.includes(selectedSection));
+                           
     const matchesDept = selectedDept === 'All' || t.department === selectedDept;
+
+    const matchesDesignation = selectedDesignation === 'All' || (t.designation || 'Senior Teacher') === selectedDesignation;
+
+    const matchesSession = selectedSessionId === 'All' || (t.sessions && t.sessions.includes(selectedSessionId));
     
     let matchesStatus = true;
     if (selectedStatus !== 'All') {
@@ -178,7 +323,7 @@ export default function TeacherListView({
       }
     }
 
-    return matchesSearch && matchesSection && matchesDept && matchesStatus;
+    return matchesSearch && matchesSection && matchesDept && matchesDesignation && matchesSession && matchesStatus;
   });
 
   return (
@@ -188,57 +333,107 @@ export default function TeacherListView({
         <div>
           <h2 id="teacher-mgmt-title" className="text-2xl font-semibold text-slate-900 tracking-tight">Teacher Management & Profiles</h2>
           <p className="text-slate-500 text-sm mt-1">
-            Register and edit teacher profiles, toggle present/absent status, and monitor workloads.
+            Register teacher profiles, categorize across sessions/departments/designations, export records, and manage status.
           </p>
         </div>
         
-        <div className="flex items-center gap-2 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          {/* Export Dropdown Group */}
+          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
+            <button
+              type="button"
+              id="export-csv-btn"
+              onClick={handleExportCSV}
+              title="Export CSV"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white rounded-lg transition-all cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5 text-blue-600" />
+              CSV
+            </button>
+            <button
+              type="button"
+              id="export-excel-btn"
+              onClick={handleExportExcel}
+              title="Export Excel"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white rounded-lg transition-all cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              Excel
+            </button>
+            <button
+              type="button"
+              id="export-pdf-btn"
+              onClick={handleExportPDF}
+              title="Export PDF / Print"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white rounded-lg transition-all cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5 text-purple-600" />
+              Print PDF
+            </button>
+          </div>
+
           <button
             id="bulk-upload-teachers-btn"
             onClick={() => setIsBulkUploadOpen(true)}
-            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-5 rounded-xl text-sm shadow-xs transition-all cursor-pointer"
+            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow-xs transition-all cursor-pointer"
           >
-            <Upload className="w-4 h-4" />
+            <Upload className="w-3.5 h-3.5" />
             Bulk Upload
           </button>
 
           <button
             id="add-teacher-btn"
             onClick={handleOpenAdd}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-5 rounded-xl text-sm shadow-xs transition-all cursor-pointer"
+            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow-xs transition-all cursor-pointer"
           >
-            <UserPlus className="w-4 h-4" />
+            <UserPlus className="w-3.5 h-3.5" />
             Add Teacher
           </button>
         </div>
       </div>
 
       {/* Control Filters Row */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row gap-4">
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap gap-3 items-center">
         
         {/* Search */}
-        <div className="relative flex-1">
+        <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3 top-2.5 h-4.5 w-4.5 text-slate-400" />
           <input
             id="teacher-search-input"
             type="text"
-            placeholder="Search by teacher name, ID, or subject..."
+            placeholder="Search by name, ID, or subject..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 hover:bg-slate-100/50 focus:bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+            className="w-full pl-10 pr-4 py-2 text-xs font-semibold bg-slate-50 hover:bg-slate-100/50 focus:bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
           />
         </div>
 
+        {/* Session Filter */}
+        <div className="flex items-center space-x-1.5">
+          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <select
+            id="session-filter"
+            value={selectedSessionId}
+            onChange={(e) => setSelectedSessionId(e.target.value)}
+            className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
+          >
+            <option value="All">All Sessions</option>
+            {sessions.map(s => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </div>
+
         {/* Section Segment */}
-        <div className="flex items-center space-x-2">
-          <Filter className="w-4 h-4 text-slate-400 shrink-0" />
+        <div className="flex items-center space-x-1.5">
+          <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           <select
             id="section-filter"
             value={selectedSection}
             onChange={(e) => setSelectedSection(e.target.value as any)}
             className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
           >
-            <option value="All">All Sections</option>
+            <option value="All">All Wings / Sections</option>
             <option value="Pre-Primary">Pre-Primary</option>
             <option value="Primary">Primary</option>
             <option value="Secondary">Secondary</option>
@@ -246,7 +441,7 @@ export default function TeacherListView({
         </div>
 
         {/* Department Filter */}
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-1.5">
           <select
             id="dept-filter"
             value={selectedDept}
@@ -260,8 +455,27 @@ export default function TeacherListView({
           </select>
         </div>
 
+        {/* Designation Filter */}
+        <div className="flex items-center space-x-1.5">
+          <Briefcase className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <select
+            id="designation-filter"
+            value={selectedDesignation}
+            onChange={(e) => setSelectedDesignation(e.target.value)}
+            className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
+          >
+            <option value="All">All Designations</option>
+            <option value="Senior Teacher">Senior Teacher</option>
+            <option value="PRT">PRT (Primary Teacher)</option>
+            <option value="TGT">TGT (Trained Graduate Teacher)</option>
+            <option value="PGT">PGT (Post Graduate Teacher)</option>
+            <option value="HOD">HOD (Head of Department)</option>
+            <option value="Assistant Teacher">Assistant Teacher</option>
+          </select>
+        </div>
+
         {/* Status Filter */}
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-1.5">
           <select
             id="status-filter"
             value={selectedStatus}
@@ -594,35 +808,44 @@ export default function TeacherListView({
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Department</label>
+                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Designation</label>
                   <select
-                    id="teacher-form-dept"
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    className="w-full text-xs font-semibold px-3 py-2 bg-white rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    id="teacher-form-designation"
+                    value={designation}
+                    onChange={(e) => setDesignation(e.target.value)}
+                    className="w-full text-xs font-semibold px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                   >
-                    <option value="Science">Science</option>
-                    <option value="Humanities">Humanities</option>
-                    <option value="Mathematics">Mathematics</option>
-                    <option value="Languages & Arts">Languages & Arts</option>
-                    <option value="Arts & Sports">Arts & Sports</option>
-                    <option value="Pre-Primary">Pre-Primary</option>
+                    <option value="Senior Teacher">Senior Teacher</option>
+                    <option value="PRT">PRT (Primary Teacher)</option>
+                    <option value="TGT">TGT (Trained Graduate Teacher)</option>
+                    <option value="PGT">PGT (Post Graduate Teacher)</option>
+                    <option value="HOD">HOD (Head of Department)</option>
+                    <option value="Assistant Teacher">Assistant Teacher</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Grade Division</label>
+                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Grade Division / Wing</label>
                   <select
                     id="teacher-form-section"
                     value={section}
                     onChange={(e) => setSection(e.target.value as Section)}
-                    className="w-full text-xs font-semibold px-3 py-2 bg-white rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full text-xs font-semibold px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                   >
                     <option value="Pre-Primary">Pre-Primary</option>
                     <option value="Primary">Primary</option>
                     <option value="Secondary">Secondary</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Teaching Department</label>
+                <DepartmentSelect
+                  value={department}
+                  onChange={setDepartment}
+                  id="teacher-form-dept-select"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
