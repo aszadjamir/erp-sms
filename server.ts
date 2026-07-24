@@ -13,36 +13,12 @@ if (process.env.VITE_RAZORPAY_KEY_ID) {
 }
 
 import express from 'express';
-import cors from 'cors';
 import path from 'path';
 import twilio from 'twilio';
 import fs from 'fs';
 import crypto from 'crypto';
 import Razorpay from 'razorpay';
 import { createServer as createViteServer } from 'vite';
-
-export const app = express();
-
-// Enable request payload parsers with raw body verification support for webhook signatures
-app.use(express.json({
-  verify: (req: any, _res, buf) => {
-    req.rawBody = buf;
-  }
-}));
-app.use(express.urlencoded({ extended: true }));
-
-// Global CORS & Preflight Response Middleware (Prevents CORS block on Vercel)
-app.use(cors({
-  origin: "*",
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: [
-    "Origin",
-    "X-Requested-With",
-    "Content-Type",
-    "Accept",
-    "Authorization"
-  ]
-}));
 
 const DB_PATH = path.join(process.cwd(), 'server_db.json');
 
@@ -112,6 +88,7 @@ function initDb(): ServerDbSchema {
   }
 
   // Pre-seed default multi-tenant schools and users
+  const salt = process.env.PASSWORD_SALT || 'school-shuffle-salt-123';
   const defaultAdminHash = hashPassword('admin123');
   const defaultTeacherHash = hashPassword('teacher123');
   const defaultStudentHash = hashPassword('student123');
@@ -195,41 +172,32 @@ function initDb(): ServerDbSchema {
     ]
   };
 
-  try {
-    if (!process.env.VERCEL) {
-      fs.writeFileSync(DB_PATH, JSON.stringify(defaultDb, null, 2), 'utf8');
-    }
-  } catch (err) {
-    console.warn('Skipped writing default database to disk in read-only environment.');
-  }
+  fs.writeFileSync(DB_PATH, JSON.stringify(defaultDb, null, 2), 'utf8');
   return defaultDb;
 }
 
 const dbData = initDb();
 
 function saveDb() {
-  // Prevent read-only filesystem crash on Vercel serverless functions
-  if (process.env.VERCEL) return;
-  try {
-    fs.writeFileSync(DB_PATH, JSON.stringify(dbData, null, 2), 'utf8');
-  } catch (err) {
-    console.warn('Unable to write local DB file on serverless environment:', err);
-  }
+  fs.writeFileSync(DB_PATH, JSON.stringify(dbData, null, 2), 'utf8');
 }
 
 async function startServer() {
-  const PORT = parseInt(process.env.PORT || '3000', 10);
-  app.get("/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "ERP SMS Backend is running 🚀"
-  });
-});
+  const app = express();
+  const PORT = 3000;
+
+  // Enable request payload parsers with raw body verification support for webhook signatures
+  app.use(express.json({
+    verify: (req: any, res, buf) => {
+      req.rawBody = buf;
+    }
+  }));
+  app.use(express.urlencoded({ extended: true }));
 
   // API Endpoint: Dispatch Teacher Notification Alerts
   app.post('/api/notifications/send-dispatch', async (req, res) => {
     try {
-      const { phoneNumber, message, preferredChannel } = req.body;
+      const { teacherId, teacherName, phoneNumber, message, preferredChannel } = req.body;
 
       if (!phoneNumber || !message) {
         return res.status(400).json({
@@ -247,6 +215,7 @@ async function startServer() {
       const smsNumber = process.env.TWILIO_SMS_NUMBER;
       const whatsappNumber = process.env.TWILIO_WHATSAPP_NUMBER;
 
+      // Handle simulation if credentials are not configured
       const isConfigured = !!(accountSid && authToken);
 
       if (!isConfigured) {
@@ -270,6 +239,7 @@ async function startServer() {
         });
       }
 
+      // Lazy-initialize Twilio client safely
       let client: twilio.Twilio;
       try {
         client = twilio(accountSid, authToken);
@@ -289,6 +259,7 @@ async function startServer() {
             if (!smsNumber) {
               throw new Error('TWILIO_SMS_NUMBER is not defined in the environment variables.');
             }
+            console.log(`Sending Twilio SMS to: ${phoneNumber}`);
             const response = await client.messages.create({
               body: message,
               from: smsNumber,
@@ -300,17 +271,21 @@ async function startServer() {
               sid: response.sid
             };
           } else {
+            // WhatsApp routing
             if (!whatsappNumber) {
               throw new Error('TWILIO_WHATSAPP_NUMBER is not defined in the environment variables.');
             }
+            // Normalize sender number format
             const formattedFrom = whatsappNumber.startsWith('whatsapp:')
               ? whatsappNumber
               : `whatsapp:${whatsappNumber}`;
             
+            // Normalize receiver number format
             const formattedTo = phoneNumber.startsWith('whatsapp:')
               ? phoneNumber
               : `whatsapp:${phoneNumber}`;
 
+            console.log(`Sending Twilio WhatsApp from ${formattedFrom} to: ${formattedTo}`);
             const response = await client.messages.create({
               body: message,
               from: formattedFrom,
@@ -332,14 +307,17 @@ async function startServer() {
         }
       });
 
+      // Await all notification attempts safely
       const resolvedResults = await Promise.all(sendPromises);
       
       const anyFailed = resolvedResults.some(r => r.status === 'failed');
       const allFailed = resolvedResults.every(r => r.status === 'failed');
 
       let responseStatus: 'delivered' | 'failed' | 'pending' = 'delivered';
-      if (allFailed || anyFailed) {
+      if (allFailed) {
         responseStatus = 'failed';
+      } else if (anyFailed) {
+        responseStatus = 'failed'; // Report partial dispatch failure as a failure/warning in compliance with guidelines
       }
 
       const responseMessage = allFailed
@@ -365,9 +343,9 @@ async function startServer() {
     }
   });
 
-  // --- AUTHENTICATION ENDPOINTS ---
+  // --- SCHOOL SHUFFLE AUTHENTICATION & ONBOARDING ENDPOINTS ---
 
-  // SIGNUP
+  // 1. SIGNUP ENDPOINT
   app.post('/api/auth/signup', async (req, res) => {
     try {
       const { email, password, name, role, schoolCode, phone } = req.body;
@@ -381,6 +359,7 @@ async function startServer() {
 
       const emailLower = email.toLowerCase().trim();
 
+      // Enforce hard password validation rule (min 8 characters)
       if (password.length < 8) {
         return res.status(400).json({
           success: false,
@@ -388,14 +367,16 @@ async function startServer() {
         });
       }
 
+      // Check if email already registered
       const userExists = dbData.users.some(u => u.email === emailLower);
       if (userExists) {
         return res.status(400).json({
           success: false,
-          error: 'This email is already registered in the system.'
+          error: 'This email is already registered in the multi-tenant system.'
         });
       }
 
+      // Map roles
       let normalizedRole = 'Teacher';
       if (role === 'Administrator' || role === 'School Admin') {
         normalizedRole = 'School Admin';
@@ -419,12 +400,13 @@ async function startServer() {
         if (!school) {
           return res.status(404).json({
             success: false,
-            error: `School code "${codeUpper}" not found.`
+            error: `School code "${codeUpper}" not found. Please verify with your administration.`
           });
         }
         schoolId = school.schoolId;
       }
 
+      // Create new user record
       const uid = `uid_${Math.floor(Math.random() * 900000 + 100000)}`;
       const passwordHash = hashPassword(password);
 
@@ -442,7 +424,10 @@ async function startServer() {
       dbData.users.push(newUser);
       saveDb();
 
+      // Sign JWT Token
       const token = generateToken({ uid, email: emailLower, role: normalizedRole, schoolId });
+
+      // Exclude password hash from response payload
       const { passwordHash: _, ...userSafe } = newUser;
 
       return res.status(201).json({
@@ -456,12 +441,12 @@ async function startServer() {
       console.error('Signup API error:', err);
       return res.status(500).json({
         success: false,
-        error: 'Registration failed due to a server error.'
+        error: 'Registration failed due to a server error. Please try again.'
       });
     }
   });
 
-  // LOGIN
+  // 2. LOGIN ENDPOINT
   app.post('/api/auth/login', async (req, res) => {
     try {
       const { email, password } = req.body;
@@ -491,7 +476,9 @@ async function startServer() {
         });
       }
 
+      // Sign JWT Token
       const token = generateToken({ uid: user.uid, email: user.email, role: user.role, schoolId: user.schoolId });
+
       const { passwordHash: _, ...userSafe } = user;
 
       return res.status(200).json({
@@ -510,7 +497,7 @@ async function startServer() {
     }
   });
 
-  // SCHOOL REGISTRATION
+  // 3. SCHOOL REGISTRATION ENDPOINT
   app.post('/api/school/register', async (req, res) => {
     try {
       const { name, schoolCode, affiliationId, board, address, city, email, phone, adminUid } = req.body;
@@ -523,8 +510,9 @@ async function startServer() {
       }
 
       const codeUpper = schoolCode.toUpperCase().trim();
-      const schoolExists = dbData.schools.some(s => s.schoolCode === codeUpper);
 
+      // Check if school code exists
+      const schoolExists = dbData.schools.some(s => s.schoolCode === codeUpper);
       if (schoolExists) {
         return res.status(400).json({
           success: false,
@@ -549,6 +537,7 @@ async function startServer() {
 
       dbData.schools.push(newSchool);
 
+      // Link Administrator account to this school tenant
       let updatedUserSafeObj = null;
       if (adminUid) {
         const userIndex = dbData.users.findIndex(u => u.uid === adminUid);
@@ -563,7 +552,7 @@ async function startServer() {
 
       return res.status(201).json({
         success: true,
-        message: 'School tenant successfully registered.',
+        message: 'School tenant successfully registered and provisioned.',
         school: newSchool,
         user: updatedUserSafeObj
       });
@@ -577,7 +566,7 @@ async function startServer() {
     }
   });
 
-  // SCHOOL LOOKUP
+  // 4. SCHOOL LOOKUP ENDPOINT (for validation during signup)
   app.get('/api/school/lookup/:code', async (req, res) => {
     try {
       const { code } = req.params;
@@ -620,7 +609,7 @@ async function startServer() {
     }
 
     if (!keyId || !keySecret) {
-      throw new Error('Razorpay API keys (RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET) are missing or not configured on the server.');
+      throw new Error('Razorpay API keys (RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET) are missing or not configured on the server. Please configure them in Settings/Secrets.');
     }
 
     return new Razorpay({
@@ -629,7 +618,7 @@ async function startServer() {
     });
   }
 
-  // CREATE SUBSCRIPTION
+  // A. Create Razorpay Subscription
   app.post('/api/billing/create-subscription', async (req, res) => {
     try {
       const { userId, schoolId } = req.body;
@@ -692,9 +681,14 @@ async function startServer() {
 
       } catch (razorpayErr: any) {
         const errDetail = razorpayErr?.error?.description || razorpayErr?.message || 'Razorpay subscription creation failed.';
+        console.error('Razorpay subscription error:', errDetail);
+        let userFriendlyError = `Razorpay API Error: ${errDetail}`;
+        if (errDetail.toLowerCase().includes('authentication failed')) {
+          userFriendlyError = 'Razorpay Authentication Failed: The configured RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is invalid or mismatched. Please verify your credentials under Settings/Secrets.';
+        }
         return res.status(400).json({
           success: false,
-          error: `Razorpay API Error: ${errDetail}`
+          error: userFriendlyError
         });
       }
 
@@ -702,12 +696,12 @@ async function startServer() {
       console.error('Error generating subscription:', err);
       return res.status(500).json({
         success: false,
-        error: err.message || 'Billing engine unavailable.'
+        error: err.message || 'Billing engine unavailable. Please refresh.'
       });
     }
   });
 
-  // VERIFY PAYMENT FOR SUBSCRIPTION
+  // B. Verify Razorpay Payment Signature for Subscription
   app.post('/api/billing/verify-payment', async (req, res) => {
     try {
       const { userId, schoolId, razorpay_payment_id, razorpay_subscription_id, razorpay_signature } = req.body;
@@ -724,7 +718,7 @@ async function startServer() {
 
       const secret = (process.env.RAZORPAY_KEY_SECRET || school?.custom_razorpay_key_secret || '').trim().replace(/^['"]|['"]$/g, '');
       if (!secret) {
-        return res.status(500).json({ success: false, error: 'Razorpay secret key configuration is missing.' });
+        return res.status(500).json({ success: false, error: 'Razorpay secret key configuration is missing on the server.' });
       }
 
       const text = `${razorpay_payment_id}|${razorpay_subscription_id}`;
@@ -796,69 +790,68 @@ async function startServer() {
       console.error('Error verifying Razorpay payment:', err);
       return res.status(500).json({
         success: false,
-        error: err.message || 'Billing verification failed.'
+        error: err.message || 'Billing verification failed. Please try again.'
       });
     }
   });
 
-  // BILLING STATUS (Supports GET & POST cleanly without crashing)
-  const handleBillingStatus = async (req: express.Request, res: express.Response) => {
+  // C. Retrieve Billing Status
+  app.post('/api/billing/status', async (req, res) => {
     try {
-      const authHeader = req.headers.authorization;
-      const userId = (req.query?.userId || req.body?.userId) as string | undefined;
-      const schoolId = (req.query?.schoolId || req.body?.schoolId) as string | undefined;
+      const { userId, schoolId } = req.body;
+      if (!userId) {
+        return res.status(400).json({ success: false, error: 'Missing userId parameter.' });
+      }
 
-      const globalKeyId = (
-        process.env.RAZORPAY_KEY_ID || 
-        process.env.VITE_RAZORPAY_KEY_ID || 
-        process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 
-        null
-      );
+      let user = dbData.users.find(u => u.uid === userId);
+      if (!user) {
+        user = {
+          uid: userId,
+          email: `${userId}@example.com`,
+          passwordHash: '',
+          name: 'Institution Member',
+          role: 'School Admin',
+          schoolId: schoolId || `SCH_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+          createdAt: new Date().toISOString()
+        };
+        dbData.users.push(user);
+        saveDb();
+      }
 
-      let user = userId ? dbData.users?.find(u => u.uid === userId) : null;
-      const school = dbData.schools?.find(s => s.schoolId === (schoolId || user?.schoolId));
+      const school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
 
-      const status = user?.subscription_status || school?.subscription_status || 'active';
+      const status = user?.subscription_status || school?.subscription_status || 'unsubscribed';
       const trialStart = user?.trial_start || school?.trial_start || null;
       const trialEnd = user?.trial_end || school?.trial_end || null;
 
       const schoolKeyId = (school && school.custom_razorpay_key_id)
         ? school.custom_razorpay_key_id.trim().replace(/^['"]|['"]$/g, '')
-        : globalKeyId;
+        : (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || null);
 
       return res.status(200).json({
         success: true,
-        authenticated: Boolean(userId || authHeader),
-        active: true,
-        configured: Boolean(schoolKeyId || globalKeyId),
-        gateway: 'Razorpay',
         razorpay_customer_id: user?.razorpay_customer_id || school?.razorpay_customer_id || null,
         razorpay_subscription_id: user?.razorpay_subscription_id || school?.razorpay_subscription_id || null,
         subscription_status: status,
         trial_start: trialStart,
         trial_end: trialEnd,
-        razorpay_key_id: schoolKeyId || globalKeyId
+        razorpay_key_id: schoolKeyId
       });
 
     } catch (err: any) {
       console.error('Error retrieving billing status:', err);
       return res.status(200).json({
         success: true,
-        authenticated: false,
-        active: true,
-        configured: true,
-        gateway: 'Razorpay',
-        subscription_status: 'active',
+        subscription_status: 'unsubscribed',
         trial_start: null,
         trial_end: null
       });
     }
-  };
+  });
 
-  app.get('/api/billing/status', handleBillingStatus);
-  app.post('/api/billing/status', handleBillingStatus);
+  // --- RAZORPAY STANDARD WEB CHECKOUT ENDPOINTS ---
 
-  // CREATE ORDER
+  // Handler for Create Order (Supports both /api/create-order and /api/razorpay/create-order)
   const handleCreateOrder = async (req: express.Request, res: express.Response) => {
     try {
       const { amount, currency, receipt, schoolId, userId } = req.body;
@@ -883,7 +876,7 @@ async function startServer() {
       } catch (keyErr: any) {
         return res.status(400).json({
           success: false,
-          error: keyErr.message || 'Razorpay API keys are missing on the server.'
+          error: keyErr.message || 'Razorpay API keys are missing on the server. Please add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Settings/Secrets.'
         });
       }
 
@@ -905,11 +898,15 @@ async function startServer() {
           currency: order.currency
         });
       } catch (rzpErr: any) {
-        const errorDesc = rzpErr?.error?.description || rzpErr?.error?.reason || rzpErr?.message || String(rzpErr);
+        const errorDesc = rzpErr?.error?.description || rzpErr?.error?.reason || rzpErr?.message || (typeof rzpErr === 'object' ? JSON.stringify(rzpErr) : String(rzpErr));
         console.error('Razorpay SDK Order Creation Error:', errorDesc);
+        let userFriendlyError = `Razorpay API Order Error: ${errorDesc}`;
+        if (errorDesc.toLowerCase().includes('authentication failed')) {
+          userFriendlyError = 'Razorpay Authentication Failed: The configured RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is invalid or mismatched. Please verify your Key ID and Key Secret in Settings/Secrets.';
+        }
         return res.status(400).json({
           success: false,
-          error: `Razorpay API Order Error: ${errorDesc}`
+          error: userFriendlyError
         });
       }
     } catch (err: any) {
@@ -924,13 +921,13 @@ async function startServer() {
   app.post('/api/create-order', handleCreateOrder);
   app.post('/api/razorpay/create-order', handleCreateOrder);
 
-  // VERIFY PAYMENT SIGNATURE
+  // Handler for Verify Payment Signature (Supports both /api/verify-payment and /api/razorpay/verify-payment)
   const handleVerifyPayment = async (req: express.Request, res: express.Response) => {
     try {
       const { razorpay_order_id, razorpay_payment_id, razorpay_signature, userId, schoolId } = req.body;
       
       if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-        return res.status(400).json({ success: false, error: 'Missing required signature verification fields.' });
+        return res.status(400).json({ success: false, error: 'Missing required signature verification fields (razorpay_order_id, razorpay_payment_id, razorpay_signature).' });
       }
 
       let secret = (process.env.RAZORPAY_KEY_SECRET || '').trim().replace(/^['"]|['"]$/g, '');
@@ -949,7 +946,7 @@ async function startServer() {
       }
 
       if (!secret) {
-        return res.status(500).json({ success: false, error: 'Razorpay secret key configuration is missing.' });
+        return res.status(500).json({ success: false, error: 'Razorpay secret key configuration (RAZORPAY_KEY_SECRET) is missing on the server.' });
       }
 
       const text = `${razorpay_order_id}|${razorpay_payment_id}`;
@@ -1024,18 +1021,21 @@ async function startServer() {
   app.post('/api/verify-payment', handleVerifyPayment);
   app.post('/api/razorpay/verify-payment', handleVerifyPayment);
 
-  // WEBHOOK INTEGRATION
+  // 3. Secure Webhook Integration for Multi-Tenant Subscriptions & Orders
   app.post('/api/billing/webhook', async (req, res) => {
     try {
       const signature = req.headers['x-razorpay-signature'] as string;
       if (!signature) {
+        console.warn('⚠️ Webhook received with missing x-razorpay-signature header.');
         return res.status(400).json({ success: false, error: 'Signature header is missing.' });
       }
 
+      // Read payload string from raw body if available, falling back to JSON.stringify
       const payloadStr = (req as any).rawBody 
         ? (req as any).rawBody.toString('utf8') 
         : JSON.stringify(req.body);
 
+      // Determine webhook secret: try dynamic school specific webhook secret first, then global env variables
       let secret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
       try {
@@ -1057,17 +1057,21 @@ async function startServer() {
           const school = dbData.schools.find(s => s.schoolId === extractedSchoolId);
           if (school && school.custom_razorpay_webhook_secret) {
             secret = school.custom_razorpay_webhook_secret;
+            console.log(`ℹ️ Utilizing custom webhook secret for school tenant: ${extractedSchoolId}`);
           } else if (school && school.custom_razorpay_key_secret) {
             secret = school.custom_razorpay_key_secret;
+            console.log(`ℹ️ Utilizing custom key secret as webhook secret for school tenant: ${extractedSchoolId}`);
           }
         }
       } catch (err) {
-        console.warn('Could not parse potential custom tenant webhook secret:', err);
+        console.warn('Could not parse potential custom tenant webhook secret from body:', err);
       }
 
+      // Final fallback to Razorpay Key Secret if no webhook secret is set
       const finalSecret = secret || process.env.RAZORPAY_KEY_SECRET;
       
       if (!finalSecret) {
+        console.error('❌ Razorpay credentials / webhook secret are missing on the server.');
         return res.status(500).json({ success: false, error: 'Webhook secret is not configured.' });
       }
 
@@ -1077,12 +1081,16 @@ async function startServer() {
         .digest('hex');
 
       if (generatedSignature !== signature) {
+        console.error('❌ Razorpay webhook signature verification failed.');
         return res.status(400).json({ success: false, error: 'Signature verification failed.' });
       }
 
       const event = req.body.event;
       const payload = req.body.payload;
 
+      console.log(`✅ Razorpay Live Webhook Verified: Event "${event}" received.`);
+
+      // Extract metadata (userId, schoolId) if present in notes
       let userId: string | null = null;
       let schoolId: string | null = null;
       let paymentId: string | null = null;
@@ -1112,6 +1120,7 @@ async function startServer() {
         }
       }
 
+      // Fallbacks if notes are missing but subscription_id or customer_id exist in db
       if (!schoolId && subscriptionId) {
         const matchingSchool = dbData.schools.find(s => s.razorpay_subscription_id === subscriptionId);
         if (matchingSchool) {
@@ -1135,10 +1144,11 @@ async function startServer() {
         const user = userId ? dbData.users.find(u => u.uid === userId) : dbData.users.find(u => u.schoolId === schoolId && u.role === 'School Admin');
 
         const now = new Date().toISOString();
-        const durationDays = 30;
+        const durationDays = 30; // Standard Monthly subscription billing cycle
         const billingEnd = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
 
         if (event === 'subscription.charged' || event === 'payment.captured' || event === 'order.paid') {
+          console.log(`🎉 Webhook processed: Activating subscription status to "active" for school tenant: ${schoolId}`);
           if (school) {
             school.subscription_status = 'active';
             school.trial_start = now;
@@ -1155,6 +1165,7 @@ async function startServer() {
           }
           saveDb();
         } else if (event === 'subscription.cancelled' || event === 'subscription.halted') {
+          console.log(`⚠️ Webhook processed: Cancelling/halting subscription status for school tenant: ${schoolId}`);
           if (school) {
             school.subscription_status = 'cancelled';
           }
@@ -1163,6 +1174,8 @@ async function startServer() {
           }
           saveDb();
         }
+      } else {
+        console.warn(`ℹ️ Verified Webhook received but schoolId could not be identified for event "${event}".`);
       }
 
       return res.status(200).json({ success: true, received: true });
@@ -1172,7 +1185,7 @@ async function startServer() {
     }
   });
 
-  // STATIC CLIENT & SPA ROUTING
+  // Vite middleware for development vs static asset serving for production
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -1183,11 +1196,7 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    
-    app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api')) {
-        return next();
-      }
+    app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
     console.log('Production static client files distribution directory served.');
@@ -1199,5 +1208,3 @@ async function startServer() {
 }
 
 startServer();
-
-export default app;

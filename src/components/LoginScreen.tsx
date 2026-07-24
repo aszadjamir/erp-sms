@@ -377,6 +377,9 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
       setSuccess('Sign-in successful! Welcome back.');
       setTimeout(() => {
+        console.log(`[Auth Log] LoginScreen completed login | UID: ${user.uid} | Email: ${user.email} | School ID: ${user.schoolId}`);
+        localStorage.removeItem('school_logged_user');
+        localStorage.setItem('school_logged_user', JSON.stringify(user));
         onLoginSuccess(user);
       }, 1000);
     } catch (err: any) {
@@ -456,6 +459,9 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       }
 
       setTimeout(() => {
+        console.log(`[Auth Log] LoginScreen auto-provision completed | UID: ${user.uid} | Email: ${user.email} | School ID: ${user.schoolId}`);
+        localStorage.removeItem('school_logged_user');
+        localStorage.setItem('school_logged_user', JSON.stringify(user));
         onLoginSuccess(user);
       }, 1200);
     } catch (err: any) {
@@ -546,6 +552,9 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       } else {
         setSuccess(`Registration successful! Joined school portal as ${signupRole}.`);
         setTimeout(() => {
+          console.log(`[Auth Log] LoginScreen registration completed | UID: ${registeredUser.uid} | Email: ${registeredUser.email} | School ID: ${registeredUser.schoolId}`);
+          localStorage.removeItem('school_logged_user');
+          localStorage.setItem('school_logged_user', JSON.stringify(registeredUser));
           onLoginSuccess(registeredUser);
         }, 1200);
       }
@@ -607,6 +616,9 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       };
 
       setTimeout(() => {
+        console.log(`[Auth Log] LoginScreen onboarding completed | UID: ${updatedUser.uid} | Email: ${updatedUser.email} | School ID: ${updatedUser.schoolId}`);
+        localStorage.removeItem('school_logged_user');
+        localStorage.setItem('school_logged_user', JSON.stringify(updatedUser));
         onLoginSuccess(updatedUser);
       }, 1500);
 
@@ -623,6 +635,9 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     setError(null);
     try {
       const user = await signInWithGoogleAuth();
+      console.log(`[Auth Log] LoginScreen Google Sign-In completed | UID: ${user.uid} | Email: ${user.email} | School ID: ${user.schoolId}`);
+      localStorage.removeItem('school_logged_user');
+      localStorage.setItem('school_logged_user', JSON.stringify(user));
       onLoginSuccess(user);
     } catch (err: any) {
       setError(err.message || 'Google Sign-In failed.');

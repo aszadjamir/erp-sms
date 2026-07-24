@@ -527,9 +527,14 @@ export const subscribeToSchoolData = (
   schoolId: string,
   onUpdate: (state: SimulatedState) => void
 ) => {
+  if (!schoolId || typeof schoolId !== 'string' || schoolId.trim() === '') {
+    console.warn("⚠️ subscribeToSchoolData called with empty or invalid schoolId. Aborting subscription.");
+    return () => {};
+  }
+
+  console.log(`[Sync Log] Connecting Firestore live sync to school: ${schoolId}`);
+
   if (db) {
-    console.log(`📡 Connecting Firestore live sync to school: ${schoolId}`);
-    
     const state: SimulatedState = {
       teachers: [],
       sessions: [],
@@ -553,8 +558,7 @@ export const subscribeToSchoolData = (
       if (unsubAll) {
         try { unsubAll(); } catch (e) {}
       }
-    
-
+      
       let lastPublishedDataStr = '';
       const loadAndPublish = () => {
         let dataStr = localStorage.getItem(`school_state_${schoolId}`);
@@ -1216,6 +1220,38 @@ export const autoProvisionUserForFirestoreRecord = async (
   return found;
 };
 
+export const subscribeToAuthChanges = (onUserChanged: (user: SchoolUser | null) => void) => {
+  if (!auth) {
+    return () => {};
+  }
+
+  return onAuthStateChanged(auth, async (firebaseUser) => {
+    if (firebaseUser) {
+      console.log(`[Auth Log] onAuthStateChanged triggered | Firebase UID: ${firebaseUser.uid} | Email: ${firebaseUser.email}`);
+      if (db) {
+        try {
+          const userSnap = await withTimeout(getDoc(doc(db, 'users', firebaseUser.uid)), 10000);
+          if (userSnap.exists()) {
+            const userData = userSnap.data() as SchoolUser;
+            console.log(`[Auth Log] Retrieved user profile from Firestore | UID: ${firebaseUser.uid} | Email: ${firebaseUser.email} | School ID: ${userData.schoolId}`);
+            localStorage.setItem('school_logged_user', JSON.stringify(userData));
+            onUserChanged(userData);
+            return;
+          } else {
+            console.warn(`[Auth Log] Authenticated user (UID: ${firebaseUser.uid}) has no document in 'users' collection yet.`);
+          }
+        } catch (err) {
+          console.warn("[Auth Log] Error fetching user profile during onAuthStateChanged:", err);
+        }
+      }
+    } else {
+      console.log("[Auth Log] onAuthStateChanged triggered: No active Firebase Auth user.");
+      localStorage.removeItem('school_logged_user');
+      onUserChanged(null);
+    }
+  });
+};
+
 export const loginUser = async (email: string, password: string): Promise<SchoolUser> => {
   const emailLower = email.toLowerCase().trim();
 
@@ -1228,7 +1264,11 @@ export const loginUser = async (email: string, password: string): Promise<School
       // Fetch secure profile
       const userDoc = await withTimeout(getDoc(doc(db, 'users', uid)));
       if (userDoc.exists()) {
-        return userDoc.data() as SchoolUser;
+        const userData = userDoc.data() as SchoolUser;
+        console.log(`[Auth Log] Firebase Auth login successful | UID: ${userData.uid} | Email: ${userData.email} | School ID: ${userData.schoolId}`);
+        localStorage.removeItem('school_logged_user');
+        localStorage.setItem('school_logged_user', JSON.stringify(userData));
+        return userData;
       }
       throw new Error("User record not found in tenant registry.");
     } catch (err: any) {
@@ -1316,6 +1356,9 @@ export const loginUser = async (email: string, password: string): Promise<School
               );
             }
 
+            console.log(`[Auth Log] Provisioned user successful | UID: ${provisionedUser.uid} | Email: ${provisionedUser.email} | School ID: ${provisionedUser.schoolId}`);
+            localStorage.removeItem('school_logged_user');
+            localStorage.setItem('school_logged_user', JSON.stringify(provisionedUser));
             return provisionedUser;
           } catch (createErr: any) {
             const createErrMsg = (createErr.message || createErr.code || String(createErr)).toLowerCase();
@@ -1387,6 +1430,9 @@ export const loginUser = async (email: string, password: string): Promise<School
     throw new Error("Password must be at least 4 characters long.");
   }
 
+  console.log(`[Auth Log] Simulation login successful | UID: ${found.uid} | Email: ${found.email} | School ID: ${found.schoolId}`);
+  localStorage.removeItem('school_logged_user');
+  localStorage.setItem('school_logged_user', JSON.stringify(found));
   return found;
 };
 
@@ -1396,83 +1442,108 @@ export const signInWithGoogleAuth = async (schoolId?: string, preferredRole?: Us
       const provider = new GoogleAuthProvider();
       const credential = await withTimeout(signInWithPopup(auth, provider), 60000);
       const uid = credential.user.uid;
-      const email = credential.user.email || "";
+      const email = (credential.user.email || "").toLowerCase().trim();
       const name = credential.user.displayName || "Google User";
 
       const userDoc = await withTimeout(getDoc(doc(db, 'users', uid)));
       if (userDoc.exists()) {
-        return userDoc.data() as SchoolUser;
+        const existingUser = userDoc.data() as SchoolUser;
+        console.log(`[Auth Log] Google Auth existing user found | UID: ${uid} | Email: ${email} | School ID: ${existingUser.schoolId}`);
+        localStorage.removeItem('school_logged_user');
+        localStorage.setItem('school_logged_user', JSON.stringify(existingUser));
+        return existingUser;
       }
 
-      // Creating new account
-      const sId = schoolId || 'SCH_OAKRIDGE';
+      // Check if user exists by email in users collection
+      const userQ = query(collection(db, 'users'), where('email', '==', email));
+      const userSnap = await withTimeout(getDocs(userQ));
+      if (!userSnap.empty) {
+        const existingUser = userSnap.docs[0].data() as SchoolUser;
+        const updatedUser = { ...existingUser, uid };
+        await withTimeout(setDoc(doc(db, 'users', uid), updatedUser));
+        console.log(`[Auth Log] Google Auth mapped user by email | UID: ${uid} | Email: ${email} | School ID: ${updatedUser.schoolId}`);
+        localStorage.removeItem('school_logged_user');
+        localStorage.setItem('school_logged_user', JSON.stringify(updatedUser));
+        return updatedUser;
+      }
+
+      // Check if a school or teacher matches this email
+      let resolvedSchoolId = schoolId || '';
+      if (!resolvedSchoolId) {
+        const matchSchool = await findSchoolByEmail(email);
+        if (matchSchool) {
+          resolvedSchoolId = matchSchool.schoolId;
+        } else {
+          const matchTeacher = await findTeacherByEmailAcrossSchools(email);
+          if (matchTeacher) {
+            resolvedSchoolId = matchTeacher.schoolId;
+          }
+        }
+      }
+
+      if (!resolvedSchoolId) {
+        throw new Error(`Google account (${email}) is not associated with any registered school tenant. Please enter your School Code or register your school.`);
+      }
+
       const role = preferredRole || 'School Admin';
       const newUser: SchoolUser = {
         uid,
-        email: email.toLowerCase(),
+        email,
         name,
         role,
-        schoolId: sId,
+        schoolId: resolvedSchoolId,
         createdAt: new Date().toISOString()
       };
 
       await withTimeout(setDoc(doc(db, 'users', uid), newUser));
-      await withTimeout(setDoc(doc(db, 'schools', sId, 'users', uid), newUser));
+      await withTimeout(setDoc(doc(db, 'schools', resolvedSchoolId, 'users', uid), newUser));
+      console.log(`[Auth Log] Google Auth created new user | UID: ${uid} | Email: ${email} | School ID: ${resolvedSchoolId}`);
+      localStorage.removeItem('school_logged_user');
+      localStorage.setItem('school_logged_user', JSON.stringify(newUser));
       return newUser;
     } catch (err: any) {
-      console.warn("⚠️ Firestore/Auth signInWithGoogleAuth failed. Falling back to local simulation:", err);
-      
-      if (shouldFallbackToSimulation(err)) {
-        // Mock Google sign in
-        const randomNum = Math.floor(Math.random() * 9000 + 1000);
-        const mockEmail = `googleuser.${randomNum}@gmail.com`;
-        const mockName = `Professor Google #${randomNum}`;
-        
-        const users = getSimulatedUsers();
-        let found = users.find(u => u.email === mockEmail);
-        if (!found) {
-          const uid = `google_uid_${randomNum}`;
-          found = {
-            uid,
-            email: mockEmail,
-            name: mockName,
-            role: preferredRole || 'School Admin',
-            schoolId: schoolId || 'SCH_OAKRIDGE',
-            createdAt: new Date().toISOString()
-          };
-          users.push(found);
-          saveSimulatedUsers(users);
-        }
-        return found;
+      console.warn("⚠️ Firestore/Auth signInWithGoogleAuth failed:", err);
+      if (!shouldFallbackToSimulation(err)) {
+        throw err;
       }
-      throw err;
     }
-  } else {
-    // Mock Google sign in
-    const randomNum = Math.floor(Math.random() * 9000 + 1000);
-    const mockEmail = `googleuser.${randomNum}@gmail.com`;
-    const mockName = `Professor Google #${randomNum}`;
-    
-    const users = getSimulatedUsers();
-    let found = users.find(u => u.email === mockEmail);
-    if (!found) {
-      const uid = `google_uid_${randomNum}`;
-      found = {
-        uid,
-        email: mockEmail,
-        name: mockName,
-        role: preferredRole || 'School Admin',
-        schoolId: schoolId || 'SCH_OAKRIDGE',
-        createdAt: new Date().toISOString()
-      };
-      users.push(found);
-      saveSimulatedUsers(users);
-    }
-    return found;
   }
+
+  // Mock Google sign in (simulation mode)
+  const randomNum = Math.floor(Math.random() * 9000 + 1000);
+  const mockEmail = `googleuser.${randomNum}@gmail.com`;
+  const mockName = `Professor Google #${randomNum}`;
+  
+  const users = getSimulatedUsers();
+  let found = users.find(u => u.email === mockEmail);
+  if (!found) {
+    const uid = `google_uid_${randomNum}`;
+    let resolvedSchoolId = schoolId || '';
+    if (!resolvedSchoolId) {
+      const simSchools = getSimulatedSchools();
+      if (simSchools.length > 0) {
+        resolvedSchoolId = simSchools[0].schoolId;
+      }
+    }
+    found = {
+      uid,
+      email: mockEmail,
+      name: mockName,
+      role: preferredRole || 'School Admin',
+      schoolId: resolvedSchoolId,
+      createdAt: new Date().toISOString()
+    };
+    users.push(found);
+    saveSimulatedUsers(users);
+  }
+  console.log(`[Auth Log] Simulation Google Sign-In successful | UID: ${found.uid} | Email: ${found.email} | School ID: ${found.schoolId}`);
+  localStorage.removeItem('school_logged_user');
+  localStorage.setItem('school_logged_user', JSON.stringify(found));
+  return found;
 };
 
 export const logoutUser = async (): Promise<void> => {
+  console.log("[Auth Log] Logging out current user...");
   if (auth) {
     try {
       await signOut(auth);
@@ -1480,6 +1551,7 @@ export const logoutUser = async (): Promise<void> => {
       console.warn("Auth signOut error:", err);
     }
   }
+  localStorage.removeItem('school_logged_user');
 };
 
 // Update School Info
