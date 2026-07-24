@@ -24,13 +24,8 @@
     "motion": "^12.23.24",
     "razorpay": "^2.9.8",
     "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-<<<<<<< HEAD
-    "twilio": "^6.0.2"
-=======
-    "twilio": "^6.0.2",
-    "vite": "^6.2.3"
->>>>>>> 1fdd975c90640c85509bd492d722bb272dee3e72
+    "react-dom": "^19.0.1"
+
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
