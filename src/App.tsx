@@ -48,6 +48,7 @@ import ProfileView from './components/ProfileView';
 // Firebase & Multi-Tenant backend API
 import { 
   subscribeToSchoolData, 
+  subscribeToAuthChanges,
   saveSchoolData, 
   deleteSchoolData, 
   resetSchoolDatabase, 
@@ -240,9 +241,21 @@ export default function App() {
     }
   }, [isRealTimeSync, currentTime.getMinutes(), dateString]);
 
+  // --- SUBSCRIBE TO FIREBASE AUTH CHANGES ---
+  useEffect(() => {
+    const unsubscribe = subscribeToAuthChanges((authVerifiedUser) => {
+      if (authVerifiedUser) {
+        console.log(`[Auth Log] Auth state changed | Verified UID: ${authVerifiedUser.uid} | Email: ${authVerifiedUser.email} | School ID: ${authVerifiedUser.schoolId}`);
+        setCurrentUser(authVerifiedUser);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
   // --- RECONCILE LOGGED USER SESSION & REAL-TIME SYNC ---
   useEffect(() => {
-    if (currentUser) {
+    if (currentUser && currentUser.schoolId) {
+      console.log(`[Auth Log] Logged in active user | UID: ${currentUser.uid} | Email: ${currentUser.email} | School ID: ${currentUser.schoolId}`);
       localStorage.setItem('school_logged_user', JSON.stringify(currentUser));
       
       // Auto routing based on user roles
@@ -299,12 +312,27 @@ export default function App() {
     } else {
       localStorage.removeItem('school_logged_user');
       setSchoolInfo(null);
+      setTeachers([]);
+      setSessions([]);
+      setSessionAttendance([]);
+      setLeaves([]);
+      setProxies([]);
+      setNotifications([]);
     }
   }, [currentUser?.uid, currentUser?.schoolId, currentUser?.role]);
 
   const handleLogout = async () => {
+    console.log(`[Auth Log] Logging out active session | UID: ${currentUser?.uid} | School ID: ${currentUser?.schoolId}`);
     await logoutUser();
+    localStorage.removeItem('school_logged_user');
     setCurrentUser(null);
+    setSchoolInfo(null);
+    setTeachers([]);
+    setSessions([]);
+    setSessionAttendance([]);
+    setLeaves([]);
+    setProxies([]);
+    setNotifications([]);
   };
 
   // --- SUBSCRIPTION & FREE TRIAL ACTION HANDLERS ---
