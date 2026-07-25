@@ -183,7 +183,12 @@ function saveDb() {
 }
 
 async function startServer() {
+
   const app = express();
+
+   // Serve files from the public folder
+  app.use(express.static(path.join(process.cwd(), "public")));
+
   const PORT = Number(process.env.PORT) || 3000;
 
   // Enable request payload parsers with raw body verification support for webhook signatures
