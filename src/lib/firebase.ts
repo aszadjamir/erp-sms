@@ -180,7 +180,7 @@ const initMockSchoolsAndUsers = () => {
       {
         schoolId: 'SCH_OAKRIDGE',
         name: 'Oakridge International School',
-        schoolCode: 'OAKRIDGE',
+        schoolCode: 'SCH_OAKRIDGE',
         createdAt: new Date().toISOString()
       },
       {
@@ -394,13 +394,14 @@ export const createSchool = async (
 ): Promise<SchoolInfo> => {
   const code = schoolCode.toUpperCase().trim();
 
-  // Enforce unique School Code check
+  // Enforce unique School Code check using direct lookup
   const existingSchool = await findSchoolByCode(code);
-  if (existingSchool && existingSchool.schoolId !== adminUid) {
+  if (existingSchool) {
     throw new Error(`School Code "${code}" is already registered by another institution. School Codes must be globally unique across the platform.`);
   }
 
-  const schoolId = adminUid || `SCH_${code}_${Math.floor(Math.random() * 9000 + 1000)}`;
+  // Use the uppercase code directly as the Firestore Document ID (e.g., "SCH_OAKRIDGE")
+  const schoolId = code;
 
   const newSchool: SchoolInfo = {
     schoolId,
@@ -415,9 +416,9 @@ export const createSchool = async (
     createdAt: new Date().toISOString()
   };
 
-  if (db) {
+  if (db && !isUnauthorizedDomainDetected()) {
     try {
-      // 1. Create School document in Firestore
+      // 1. Create School document in Firestore using code as Document ID
       await withTimeout(setDoc(doc(db, 'schools', schoolId), newSchool));
       
       // 2. Seed initial collection tables for this school in Firestore
@@ -459,15 +460,17 @@ export const createSchool = async (
   return newSchool;
 };
 
-// Find school by friendly code
+// Find school by friendly code using direct document lookup
 export const findSchoolByCode = async (schoolCode: string): Promise<SchoolInfo | null> => {
   const code = schoolCode.toUpperCase().trim();
   if (db) {
     try {
-      const q = query(collection(db, 'schools'), where('schoolCode', '==', code));
-      const snap = await withTimeout(getDocs(q));
-      if (!snap.empty) {
-        return snap.docs[0].data() as SchoolInfo;
+      // Direct document lookup: uses the school code as the Document ID
+      const schoolRef = doc(db, 'schools', code);
+      const snap = await withTimeout(getDoc(schoolRef));
+      
+      if (snap.exists()) {
+        return { schoolCode: snap.id, ...snap.data() } as SchoolInfo;
       }
       return null;
     } catch (err) {
