@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import { 
   Teacher, 
   ProxyAssignment, 
@@ -45,6 +46,15 @@ import BillingView from './components/BillingView';
 import SubscriptionGuard from './components/SubscriptionGuard';
 import ProfileView from './components/ProfileView';
 import { UnlockPremiumModal } from './components/UnlockPremiumModal';
+import WebsiteLayout from './components/WebsiteLayout';
+
+// Marketing Pages
+import About from './pages/About';
+import Features from './pages/Features';
+import Pricing from './pages/Pricing';
+import Contact from './pages/Contact';
+import Privacy from './pages/Privacy';
+import Terms from './pages/Terms';
 
 // Firebase & Multi-Tenant backend API
 import { 
@@ -688,6 +698,25 @@ export default function App() {
     const deleted = proxies.filter(p => !next.some((n: any) => n.id === p.id));
     deleted.forEach(p => deleteSchoolData(currentUser.schoolId, 'proxies', p.id));
   };
+
+  // --- PUBLIC MARKETING WEBSITE ROUTE RENDER ---
+  const location = useLocation();
+  const isMarketingRoute = ['/about', '/features', '/pricing', '/contact', '/privacy', '/terms'].includes(location.pathname);
+
+  if (isMarketingRoute) {
+    return (
+      <Routes>
+        <Route element={<WebsiteLayout />}>
+          <Route path="/about" element={<About />} />
+          <Route path="/features" element={<Features />} />
+          <Route path="/pricing" element={<Pricing />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
+        </Route>
+      </Routes>
+    );
+  }
 
   // --- UNAUTHORIZED / LOGIN SCREEN RENDER ---
   if (!currentUser) {
