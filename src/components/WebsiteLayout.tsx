@@ -96,7 +96,7 @@ export default function WebsiteLayout() {
               Book Demo
             </Link>
             <button
-              onClick={() => navigate('/')}
+              onClick={() => navigate('/login')}
               className="px-4.5 py-2 text-xs font-extrabold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-xl shadow-md shadow-blue-600/20 hover:shadow-blue-600/30 transition-all flex items-center gap-2 cursor-pointer"
             >
               <Zap className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
@@ -107,7 +107,7 @@ export default function WebsiteLayout() {
           {/* Mobile Menu Button */}
           <div className="flex lg:hidden items-center space-x-2">
             <button
-              onClick={() => navigate('/')}
+              onClick={() => navigate('/login')}
               className="px-3 py-1.5 text-xs font-extrabold text-white bg-blue-600 rounded-lg shadow-xs flex items-center gap-1 cursor-pointer sm:hidden"
             >
               App
@@ -152,7 +152,7 @@ export default function WebsiteLayout() {
               <button
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  navigate('/');
+                  navigate('/login');
                 }}
                 className="w-full py-2.5 text-xs font-extrabold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs flex items-center justify-center gap-2"
               >
@@ -242,7 +242,7 @@ export default function WebsiteLayout() {
                   <Link to="/terms" className="hover:text-blue-400 transition-colors">Terms & Conditions</Link>
                 </li>
                 <li>
-                  <button onClick={() => navigate('/')} className="hover:text-blue-400 text-left transition-colors cursor-pointer">
+                  <button onClick={() => navigate('/login')} className="hover:text-blue-400 text-left transition-colors cursor-pointer">
                     App Login Portal
                   </button>
                 </li>

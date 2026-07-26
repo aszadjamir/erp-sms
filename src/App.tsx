@@ -120,20 +120,20 @@ export default function App() {
   }, [subscriptionStatus]);
 
   const fullSchoolInfo: SchoolInfo | null = useMemo(() => {
-    if (!schoolInfo && !currentUser?.schoolId) return null;
-    return {
-      id: schoolInfo?.id || currentUser?.schoolId || 'SCH001',
-      name: schoolInfo?.name || 'School Shuffle ERP',
-      schoolCode: schoolInfo?.schoolCode || 'SCH001',
-      address: schoolInfo?.address || 'Main Campus',
-      contactEmail: schoolInfo?.contactEmail || currentUser?.email || 'admin@school.com',
-      plan: (subscriptionStatus === 'active' ? 'Premium' : 'Free') as any,
-      trialActive: subscriptionStatus === 'active_trial',
-      trialUsed: hasActivatedTrial,
-      trialStartDate: trialStartDate || undefined,
-      subscriptionStatus: subscriptionStatus as any,
-    };
-  }, [schoolInfo, currentUser, subscriptionStatus, hasActivatedTrial, trialStartDate]);
+  if (!schoolInfo && !currentUser?.schoolId) return null;
+  return {
+    schoolId: (schoolInfo as any)?.schoolId || (schoolInfo as any)?.id || currentUser?.schoolId || 'SCH001',
+    name: schoolInfo?.name || 'School Shuffle ERP',
+    schoolCode: schoolInfo?.schoolCode || 'SCH001',
+    address: schoolInfo?.address || 'Main Campus',
+    createdAt: (schoolInfo as any)?.createdAt || new Date().toISOString(),
+    plan: (subscriptionStatus === 'active' ? 'Premium' : 'Free') as any,
+    trialActive: subscriptionStatus === 'active_trial',
+    trialUsed: hasActivatedTrial,
+    trialStartDate: trialStartDate || undefined,
+    subscriptionStatus: subscriptionStatus as any,
+  } as SchoolInfo;
+}, [schoolInfo, currentUser, subscriptionStatus, hasActivatedTrial, trialStartDate]);
 
   const [premiumModalState, setPremiumModalState] = useState<{
     isOpen: boolean;
@@ -233,7 +233,7 @@ export default function App() {
       const hasApprovedLeave = leaves.some(l => 
         l.teacherId === t.id && 
         l.status === 'Approved' && 
-        l.date === dateString
+        ((l as any).date || l.startDate) === dateString
       );
       if (hasApprovedLeave) {
         return { ...t, status: 'On Leave' as const };
@@ -508,7 +508,7 @@ export default function App() {
       prefill: {
         name: currentUser.name || '',
         email: currentUser.email || '',
-        contact: currentUser.phone || currentUser.mobile || ''
+        contact: currentUser.phone || (currentUser as any).mobile || ''
       },
       theme: {
         color: '#2563EB'
@@ -700,23 +700,25 @@ export default function App() {
   };
 
   // --- PUBLIC MARKETING WEBSITE ROUTE RENDER ---
-  const location = useLocation();
-  const isMarketingRoute = ['/about', '/features', '/pricing', '/contact', '/privacy', '/terms'].includes(location.pathname);
+const location = useLocation();
 
-  if (isMarketingRoute) {
-    return (
-      <Routes>
-        <Route element={<WebsiteLayout />}>
-          <Route path="/about" element={<About />} />
-          <Route path="/features" element={<Features />} />
-          <Route path="/pricing" element={<Pricing />} />
-          <Route path="/contact" element={<Contact />} />
-          <Route path="/privacy" element={<Privacy />} />
-          <Route path="/terms" element={<Terms />} />
-        </Route>
-      </Routes>
-    );
-  }
+const isMarketingRoute = ['/', '/about', '/features', '/pricing', '/contact', '/privacy', '/terms'].includes(location.pathname)
+
+if (isMarketingRoute) {
+  return (
+    <Routes>
+      <Route element={<WebsiteLayout />}>
+        <Route path="/" element={<About />} /> {/* Your public home/about page */}
+        <Route path="/about" element={<About />} />
+        <Route path="/features" element={<Features />} />
+        <Route path="/pricing" element={<Pricing />} />
+        <Route path="/contact" element={<Contact />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
+      </Route>
+    </Routes>
+  );
+}
 
   // --- UNAUTHORIZED / LOGIN SCREEN RENDER ---
   if (!currentUser) {
@@ -1009,7 +1011,9 @@ export default function App() {
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold text-slate-800 truncate max-w-[120px]" title={currentUser.name}>{currentUser.name}</span>
                       {isPremium && (
-                        <Crown className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0 animate-pulse" title="Premium School subscription is active" />
+                        <span title="Premium School subscription is active" className="inline-flex items-center">
+  <Crown className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0 animate-pulse" />
+</span>
                       )}
                     </div>
                     {/* Super admin role switcher dropdown */}

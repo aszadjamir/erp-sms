@@ -1,0 +1,113 @@
+{
+  "schools": [
+    {
+      "schoolId": "SCH_OAKRIDGE",
+      "name": "Oakridge International School",
+      "schoolCode": "OAKRIDGE",
+      "affiliationId": "AFF-CBSE-10293",
+      "board": "CBSE",
+      "address": "Oakridge Campus, Gachibowli",
+      "city": "Hyderabad",
+      "email": "info@oakridge.edu",
+      "phone": "+914023000000",
+      "createdAt": "2026-07-26T08:51:06.875Z"
+    },
+    {
+      "schoolId": "SCH_STANFORD",
+      "name": "Stanford Academy High",
+      "schoolCode": "STANFORD",
+      "affiliationId": "AFF-BOE-90481",
+      "board": "West Bengal State Board",
+      "address": "Stanford Ave, Palo Alto",
+      "city": "Palo Alto",
+      "email": "contact@stanford.edu",
+      "phone": "+16507232300",
+      "createdAt": "2026-07-26T08:51:06.877Z"
+    }
+  ],
+  "users": [
+    {
+      "uid": "uid_admin_oakridge",
+      "email": "admin@oakridge.edu",
+      "passwordHash": "cf1518a297cb7803fb05e12f1df71687992122e48979f75acfead674ecc5c5fe54df592ffa35ed5693d8da7dc5199d261312af7cf0f7a2e9930b80b9c3978a85",
+      "name": "Principal Sarah Jenkins",
+      "role": "School Admin",
+      "schoolId": "SCH_OAKRIDGE",
+      "phone": "+919999999999",
+      "createdAt": "2026-07-26T08:51:06.878Z"
+    },
+    {
+      "uid": "uid_teacher_oakridge",
+      "email": "teacher@oakridge.edu",
+      "passwordHash": "d085d56782a85094efa7cab640612a5eeccab51bec887e337296efd32f498cff6e85b3fa91762f298deb5d1e2e5e93b03a354c080f154e02d0ca69e3e5efbab0",
+      "name": "Mrs. Neha Sharma",
+      "role": "Teacher",
+      "schoolId": "SCH_OAKRIDGE",
+      "phone": "+918888888888",
+      "createdAt": "2026-07-26T08:51:06.878Z"
+    },
+    {
+      "uid": "uid_student_oakridge",
+      "email": "student@oakridge.edu",
+      "passwordHash": "6296ffdcbf58a3901a4af389599b97f45566a9a68e2141c56a2e692bffe808f04a1eb4190cc775c53cf42a9d7739b237d8b16c44a220ce7896cfe6e740eef8fa",
+      "name": "Aniket Verma",
+      "role": "Student",
+      "schoolId": "SCH_OAKRIDGE",
+      "createdAt": "2026-07-26T08:51:06.878Z"
+    },
+    {
+      "uid": "uid_parent_oakridge",
+      "email": "parent@oakridge.edu",
+      "passwordHash": "3cb76d7472065a24fc7813a3893f029591346b1293e44137e50d2fac5168ff721e5002a87fc865f21b4313bc0b5fb810c2fd3ca4753c5a5a22533520bdfcc1f0",
+      "name": "Rajesh Verma (Parent)",
+      "role": "Parent",
+      "schoolId": "SCH_OAKRIDGE",
+      "createdAt": "2026-07-26T08:51:06.878Z"
+    },
+    {
+      "uid": "uid_admin_stanford",
+      "email": "admin@stanford.edu",
+      "passwordHash": "cf1518a297cb7803fb05e12f1df71687992122e48979f75acfead674ecc5c5fe54df592ffa35ed5693d8da7dc5199d261312af7cf0f7a2e9930b80b9c3978a85",
+      "name": "Principal Thomas Cole",
+      "role": "School Admin",
+      "schoolId": "SCH_STANFORD",
+      "createdAt": "2026-07-26T08:51:06.878Z"
+    },
+    {
+      "uid": "google_uid_2015",
+      "email": "google_uid_2015@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SCH_OAKRIDGE",
+      "createdAt": "2026-07-26T09:48:21.226Z"
+    },
+    {
+      "uid": "google_uid_2995",
+      "email": "google_uid_2995@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SCH_OAKRIDGE",
+      "createdAt": "2026-07-26T09:48:29.646Z"
+    },
+    {
+      "uid": "google_uid_3476",
+      "email": "google_uid_3476@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SCH_OAKRIDGE",
+      "createdAt": "2026-07-26T09:48:37.580Z"
+    },
+    {
+      "uid": "YbdDYnz1BPUrcFZel3G9i6AzO6K2",
+      "email": "YbdDYnz1BPUrcFZel3G9i6AzO6K2@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SCH_OAKRIDGE",
+      "createdAt": "2026-07-26T10:17:39.517Z"
+    }
+  ]
+}
