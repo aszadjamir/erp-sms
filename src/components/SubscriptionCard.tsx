@@ -19,7 +19,8 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
   onManageSubscription,
 }) => {
   const sub = computeSchoolSubscription(schoolInfo);
-  const isAdmin = currentUserRole === 'School Admin' || currentUserRole === 'Super Admin';
+  const isAdmin =
+  currentUserRole === 'Administrator';
 
   const expiryFormatted = sub.trialEndDate
     ? new Date(sub.trialEndDate).toLocaleDateString('en-GB', {

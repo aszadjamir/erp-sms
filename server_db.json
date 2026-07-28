@@ -108,6 +108,51 @@
       "role": "School Admin",
       "schoolId": "SCH_OAKRIDGE",
       "createdAt": "2026-07-26T10:17:39.517Z"
+    },
+    {
+      "uid": "4kDmF8cdk0W2wAOzxFk5wNPxZcV2",
+      "email": "4kDmF8cdk0W2wAOzxFk5wNPxZcV2@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SCH_TZK3",
+      "createdAt": "2026-07-27T06:08:31.430Z"
+    },
+    {
+      "uid": "IaUu9YbOqagbp4NVAGxAGmHbttx2",
+      "email": "IaUu9YbOqagbp4NVAGxAGmHbttx2@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SCH_EJ5E",
+      "createdAt": "2026-07-27T09:19:08.006Z"
+    },
+    {
+      "uid": "8Ib4Qzk8aOVvSSRR7b4hFOwY9Qs2",
+      "email": "8Ib4Qzk8aOVvSSRR7b4hFOwY9Qs2@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SCH_PQM4",
+      "createdAt": "2026-07-27T15:31:41.288Z"
+    },
+    {
+      "uid": "ojzDozSULofQ4lj1VaWfncBc6gf2",
+      "email": "ojzDozSULofQ4lj1VaWfncBc6gf2@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SCH_IK8Y",
+      "createdAt": "2026-07-27T16:54:34.091Z"
+    },
+    {
+      "uid": "es9CoB1D9ebUUpunX9qPJHyv4B63",
+      "email": "es9CoB1D9ebUUpunX9qPJHyv4B63@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SCH_THN1",
+      "createdAt": "2026-07-28T08:50:23.044Z"
     }
   ]
 }

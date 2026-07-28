@@ -7,7 +7,7 @@ export type Section = 'Pre-Primary' | 'Primary' | 'Secondary';
 
 export type Role = 'Super Admin' | 'Principal' | 'Coordinator' | 'Teacher';
 
-export type UserRole = 'Super Admin' | 'School Admin' | 'Teacher' | 'Student' | 'Parent';
+export type UserRole = 'Administrator' | 'School Admin' | 'Teacher' | 'Substitute Teacher' | 'Parent' | 'Student';
 
 export interface SchoolInfo {
   schoolId: string;

@@ -19,7 +19,8 @@ service cloud.firestore {
 
     // Multi-tenant School Database Isolation Rules
     match /schools/{schoolId} {
-      allow read: if isAuthenticated() && (getUserProfile().schoolId == schoolId || getUserProfile().role == 'Super Admin');
+      // Allow public read for school code verification during signup
+      allow read: if true;
       allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId && getUserProfile().role == 'School Admin' || getUserProfile().role == 'Super Admin');
 
       // Isolated school sub-collections
@@ -29,7 +30,8 @@ service cloud.firestore {
       
       match /teachers/{teacherId} {
         allow read: if isAuthenticated() && (getUserProfile().schoolId == schoolId);
-        allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId && (getUserProfile().role == 'School Admin' || getUserProfile().role == 'Super Admin'));
+        // Allow School Admin, Super Admin, or the Teacher themselves (for their skeleton profile creation during registration) to write
+        allow write: if isAuthenticated() && (getUserProfile().schoolId == schoolId && (getUserProfile().role == 'School Admin' || getUserProfile().role == 'Super Admin' || getUserProfile().teacherId == teacherId));
       }
 
       match /sessions/{sessionId} {

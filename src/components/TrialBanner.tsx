@@ -17,7 +17,8 @@ export const TrialBanner: React.FC<TrialBannerProps> = ({
   onUpgradePremium,
 }) => {
   const sub = computeSchoolSubscription(schoolInfo);
-  const isAdmin = currentUserRole === 'School Admin' || currentUserRole === 'Super Admin';
+  const isAdmin =
+  currentUserRole === 'Administrator';
 
   // Format expiry date
   const expiryFormatted = sub.trialEndDate

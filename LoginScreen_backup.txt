@@ -540,25 +540,26 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       );
 
       // Transition handling
-      if (signupRole === 'Administrator') {
-        setSuccess('Account created! Let\'s proceed to register your school tenant.');
-        setTempAdminUser(registeredUser);
-        // Pre-fill school emails with admin registration details
-        setSchoolContactEmail(signupEmail);
-        setSchoolPhone(signupMobile);
-        setTimeout(() => {
-          setScreen('register_school');
-          resetMessages();
-        }, 1200);
-      } else {
-        setSuccess(`Registration successful! Joined school portal as ${signupRole}.`);
-        setTimeout(() => {
-          console.log(`[Auth Log] LoginScreen registration completed | UID: ${registeredUser.uid} | Email: ${registeredUser.email} | School ID: ${registeredUser.schoolId}`);
-          localStorage.removeItem('school_logged_user');
-          localStorage.setItem('school_logged_user', JSON.stringify(registeredUser));
-          onLoginSuccess(registeredUser);
-        }, 1200);
-      }
+
+
+if (signupRole === 'Administrator' || signupRole === 'School Admin') {
+  setSuccess('Account created! Let\'s proceed to register your school tenant.');
+  setTempAdminUser(registeredUser);
+  setSchoolContactEmail(signupEmail);
+  setSchoolPhone(signupMobile);
+  setTimeout(() => {
+    setScreen('register_school');
+    resetMessages();
+  }, 1200);
+} else {
+  setSuccess(`Registration successful! Joined school portal as ${signupRole}.`);
+  setTimeout(() => {
+    console.log(`[Auth Log] LoginScreen registration completed | UID: ${registeredUser.uid} | Email: ${registeredUser.email} | School ID: ${registeredUser.schoolId}`);
+    localStorage.removeItem('school_logged_user');
+    localStorage.setItem('school_logged_user', JSON.stringify(registeredUser));
+    onLoginSuccess(registeredUser);
+  }, 1200);
+}
 
     } catch (err: any) {
       setError(err.message || 'Registration failed. Try again.');

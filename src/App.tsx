@@ -294,7 +294,7 @@ export default function App() {
 
   // --- RECONCILE LOGGED USER SESSION & REAL-TIME SYNC ---
   useEffect(() => {
-    if (currentUser && currentUser.schoolId) {
+    if (currentUser) {
       console.log(`[Auth Log] Logged in active user | UID: ${currentUser.uid} | Email: ${currentUser.email} | School ID: ${currentUser.schoolId}`);
       localStorage.setItem('school_logged_user', JSON.stringify(currentUser));
       
@@ -309,10 +309,12 @@ export default function App() {
         setAdminRoleLevel('Principal');
       }
 
-      // Fetch School details
-      getSchoolInfo(currentUser.schoolId).then(info => {
-        if (info) setSchoolInfo(info);
-      });
+      // Fetch School details only if a school exists
+if (currentUser.schoolId) {
+  getSchoolInfo(currentUser.schoolId).then(info => {
+    if (info) setSchoolInfo(info);
+  });
+}
 
       // Fetch Billing/Subscription details
       fetch('/api/billing/status', {
@@ -337,18 +339,20 @@ export default function App() {
       })
       .catch(err => console.warn("Failed to fetch initial billing status in App:", err));
 
-      // Launch Real-Time Multi-Tenant Database Listener
-      const unsubscribe = subscribeToSchoolData(currentUser.schoolId, (state) => {
-        setTeachers(state.teachers);
-        setSessions(state.sessions);
-        setSessionAttendance(state.attendance);
-        setLeaves(state.leaves);
-        setProxies(state.proxies);
-        setNotifications(state.notifications);
-        setRules(state.rules || INITIAL_RULES);
-      });
+      // Launch Real-Time Multi-Tenant Database Listener only after school creation
+if (currentUser.schoolId) {
+  const unsubscribe = subscribeToSchoolData(currentUser.schoolId, (state) => {
+    setTeachers(state.teachers);
+    setSessions(state.sessions);
+    setSessionAttendance(state.attendance);
+    setLeaves(state.leaves);
+    setProxies(state.proxies);
+    setNotifications(state.notifications);
+    setRules(state.rules || INITIAL_RULES);
+  });
 
-      return () => unsubscribe();
+  return () => unsubscribe();
+}
     } else {
       localStorage.removeItem('school_logged_user');
       setSchoolInfo(null);
@@ -721,8 +725,8 @@ if (isMarketingRoute) {
 }
 
   // --- UNAUTHORIZED / LOGIN SCREEN RENDER ---
-  if (!currentUser) {
-    return <LoginScreen onLoginSuccess={(user) => setCurrentUser(user)} />;
+  if (!currentUser || (currentUser.role === 'School Admin' && !currentUser.schoolId)) {
+    return <LoginScreen currentUser={currentUser} onLoginSuccess={(user) => setCurrentUser(user)} />;
   }
 
   // If a Teacher is logged in, wait for teachers array to sync first so we can check onboarding state

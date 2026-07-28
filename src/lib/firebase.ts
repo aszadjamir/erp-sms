@@ -460,30 +460,48 @@ export const createSchool = async (
   return newSchool;
 };
 
-// Find school by friendly code using direct document lookup
 export const findSchoolByCode = async (schoolCode: string): Promise<SchoolInfo | null> => {
   const code = schoolCode.toUpperCase().trim();
+
+  console.log("========== findSchoolByCode ==========");
+  console.log("Input:", schoolCode);
+  console.log("Searching for:", code);
+  console.log("DB initialized:", !!db);
+
   if (db) {
     try {
-      // Direct document lookup: uses the school code as the Document ID
-      const schoolRef = doc(db, 'schools', code);
+      const schoolRef = doc(db, "schools", code);
       const snap = await withTimeout(getDoc(schoolRef));
-      
+
+      console.log("Document exists:", snap.exists());
+
       if (snap.exists()) {
+        console.log("Document data:", snap.data());
         return { schoolCode: snap.id, ...snap.data() } as SchoolInfo;
       }
+
+      console.log("School not found in Firestore");
       return null;
     } catch (err) {
-      console.warn("⚠️ Firestore findSchoolByCode failed. Falling back to local simulation:", err);
+      console.error("Firestore Error:", err);
+
       const schools = getSimulatedSchools();
       const found = schools.find(s => s.schoolCode === code);
+
+      console.log("Fallback school:", found);
+
       return found || null;
     }
-  } else {
-    const schools = getSimulatedSchools();
-    const found = schools.find(s => s.schoolCode === code);
-    return found || null;
   }
+
+  console.log("DB is NULL. Using simulation.");
+
+  const schools = getSimulatedSchools();
+  const found = schools.find(s => s.schoolCode === code);
+
+  console.log("Simulation result:", found);
+
+  return found || null;
 };
 
 // Find school by email
@@ -1275,23 +1293,38 @@ export const subscribeToAuthChanges = (onUserChanged: (user: SchoolUser | null) 
     return () => {};
   }
 
-  return onAuthStateChanged(auth, async (firebaseUser) => {
+  let unsubscribeSnapshot: (() => void) | null = null;
+
+  const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+    // Clean up previous snapshot listener if any
+    if (unsubscribeSnapshot) {
+      unsubscribeSnapshot();
+      unsubscribeSnapshot = null;
+    }
+
     if (firebaseUser) {
       console.log(`[Auth Log] onAuthStateChanged triggered | Firebase UID: ${firebaseUser.uid} | Email: ${firebaseUser.email}`);
       if (db) {
         try {
-          const userSnap = await withTimeout(getDoc(doc(db, 'users', firebaseUser.uid)), 10000);
-          if (userSnap.exists()) {
-            const userData = userSnap.data() as SchoolUser;
-            console.log(`[Auth Log] Retrieved user profile from Firestore | UID: ${firebaseUser.uid} | Email: ${firebaseUser.email} | School ID: ${userData.schoolId}`);
-            localStorage.setItem('school_logged_user', JSON.stringify(userData));
-            onUserChanged(userData);
-            return;
-          } else {
-            console.warn(`[Auth Log] Authenticated user (UID: ${firebaseUser.uid}) has no document in 'users' collection yet.`);
-          }
+          // Subscribe to real-time changes of the user profile document in Firestore
+          unsubscribeSnapshot = onSnapshot(
+            doc(db, 'users', firebaseUser.uid),
+            (docSnap) => {
+              if (docSnap.exists()) {
+                const userData = docSnap.data() as SchoolUser;
+                console.log(`[Auth Log] Retrieved user profile from Firestore (Snapshot) | UID: ${firebaseUser.uid} | Email: ${firebaseUser.email} | School ID: ${userData.schoolId}`);
+                localStorage.setItem('school_logged_user', JSON.stringify(userData));
+                onUserChanged(userData);
+              } else {
+                console.warn(`[Auth Log] Authenticated user (UID: ${firebaseUser.uid}) has no document in 'users' collection yet.`);
+              }
+            },
+            (err) => {
+              console.warn("[Auth Log] Error in user profile onSnapshot:", err);
+            }
+          );
         } catch (err) {
-          console.warn("[Auth Log] Error fetching user profile during onAuthStateChanged:", err);
+          console.warn("[Auth Log] Error setting up user profile subscription during onAuthStateChanged:", err);
         }
       }
     } else {
@@ -1300,6 +1333,13 @@ export const subscribeToAuthChanges = (onUserChanged: (user: SchoolUser | null) 
       onUserChanged(null);
     }
   });
+
+  return () => {
+    unsubscribeAuth();
+    if (unsubscribeSnapshot) {
+      unsubscribeSnapshot();
+    }
+  };
 };
 
 export const loginUser = async (email: string, password: string): Promise<SchoolUser> => {

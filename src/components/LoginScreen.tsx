@@ -240,9 +240,10 @@ const SHUFFLE_CARDS = [
 
 interface LoginScreenProps {
   onLoginSuccess: (user: any) => void;
+  currentUser?: any;
 }
 
-export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
+export default function LoginScreen({ onLoginSuccess, currentUser }: LoginScreenProps) {
   // Screens: 'login' | 'signup' | 'register_school'
   const [screen, setScreen] = useState<'login' | 'signup' | 'register_school'>('login');
   
@@ -259,7 +260,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   const [signupMobileTouched, setSignupMobileTouched] = useState(false);
   const [signupPassword, setSignupPassword] = useState('');
   const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
-  const [signupRole, setSignupRole] = useState<'Administrator' | 'Teacher' | 'Substitute Teacher' | 'Parent'>('Teacher');
+  const [signupRole, setSignupRole] = useState<UserRole>('Teacher');
   const [signupSchoolCode, setSignupSchoolCode] = useState('');
   const [showSignupPassword, setShowSignupPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -295,7 +296,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     name: string;
     role: UserRole;
     schoolId: string;
-    teacherId: string;
+    teacherId?: string;
     phone?: string;
   } | null>(null);
   const [provisioningLoading, setProvisioningLoading] = useState(false);
@@ -312,6 +313,16 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       setRememberMe(true);
     }
   }, []);
+
+  // Auto-route to register_school if already logged in but no schoolId
+  useEffect(() => {
+    if (currentUser && currentUser.role === 'School Admin' && !currentUser.schoolId) {
+      setTempAdminUser(currentUser);
+      setSchoolContactEmail(currentUser.email);
+      setSchoolPhone(currentUser.phone || '');
+      setScreen('register_school');
+    }
+  }, [currentUser]);
 
   // Live lookup school code during signup
   useEffect(() => {
@@ -347,6 +358,11 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       setLookedUpSchoolName(null);
     }
   }, [signupSchoolCode, signupRole]);
+
+  //debug screen changes
+  useEffect(() => {
+  console.log("Current screen:", screen);
+}, [screen]);
 
   const resetMessages = () => {
     setError(null);
@@ -516,49 +532,66 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     setLoading(true);
     setError(null);
     try {
-      // Map roles
-      let targetRole: UserRole = 'Teacher';
-      if (signupRole === 'Administrator') {
-        targetRole = 'School Admin';
-      } else if (signupRole === 'Parent') {
-        targetRole = 'Parent';
-      }
+     // Map roles
+let targetRole: UserRole = 'Teacher';
 
-      // If signup role is Administrator, we don't supply schoolCode (we provision later)
-      const schoolCodeToSend = signupRole === 'Administrator' ? '' : signupSchoolCode;
+if (signupRole === 'Administrator') {
+  targetRole = 'School Admin';
+} else if (signupRole === 'Parent') {
+  targetRole = 'Parent';
+} else if (signupRole === 'Substitute Teacher') {
+  targetRole = 'Substitute Teacher';
+}
 
-      const registeredUser = await registerUser(
-        signupEmail,
-        signupPassword,
-        signupName,
-        targetRole,
-        '', // schoolId populated later or by backend
-        undefined, // teacherId
-        schoolCodeToSend,
-        signupMobile
-      );
+// If Administrator, school code will be created later
+const schoolCodeToSend =
+  signupRole === 'Administrator'
+    ? ''
+    : signupSchoolCode;
 
-      // Transition handling
-      if (signupRole === 'Administrator') {
-        setSuccess('Account created! Let\'s proceed to register your school tenant.');
-        setTempAdminUser(registeredUser);
-        // Pre-fill school emails with admin registration details
-        setSchoolContactEmail(signupEmail);
-        setSchoolPhone(signupMobile);
-        setTimeout(() => {
-          setScreen('register_school');
-          resetMessages();
-        }, 1200);
-      } else {
-        setSuccess(`Registration successful! Joined school portal as ${signupRole}.`);
-        setTimeout(() => {
-          console.log(`[Auth Log] LoginScreen registration completed | UID: ${registeredUser.uid} | Email: ${registeredUser.email} | School ID: ${registeredUser.schoolId}`);
-          localStorage.removeItem('school_logged_user');
-          localStorage.setItem('school_logged_user', JSON.stringify(registeredUser));
-          onLoginSuccess(registeredUser);
-        }, 1200);
-      }
+const registeredUser = await registerUser(
+  
+  signupEmail,
+  signupPassword,
+  signupName,
+  targetRole,
+  '',
+  undefined,
+  schoolCodeToSend,
+  signupMobile
+);
 
+console.log("Signup role:", signupRole);
+console.log("Registered user:", registeredUser);
+
+if (signupRole === 'Administrator') {
+  setSuccess("Account created! Let's proceed to register your school tenant.");
+
+  setTempAdminUser(registeredUser);
+  setSchoolContactEmail(signupEmail);
+  setSchoolPhone(signupMobile);
+  console.log("Before setScreen:", screen);
+  setScreen("register_school");
+  console.log("After setScreen call");
+
+
+ 
+
+} else {
+
+  setSuccess(`Registration successful! Joined school portal as ${signupRole}.`);
+
+  setTimeout(() => {
+    localStorage.removeItem("school_logged_user");
+    localStorage.setItem(
+      "school_logged_user",
+      JSON.stringify(registeredUser)
+    );
+
+    onLoginSuccess(registeredUser);
+
+  }, 1200);
+}
     } catch (err: any) {
       setError(err.message || 'Registration failed. Try again.');
     } finally {
@@ -943,7 +976,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                           <button
                             key={roleOption}
                             type="button"
-                            onClick={() => setSignupRole(roleOption)}
+                            onClick={() => setSignupRole(roleOption as UserRole)}
                             className={`py-2 px-1 text-[10px] sm:text-xs font-bold rounded-xl border transition-all text-center cursor-pointer ${
                               isSelected
                                 ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
