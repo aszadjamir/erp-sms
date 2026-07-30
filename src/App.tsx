@@ -17,7 +17,8 @@ import {
   SessionAttendance,
   SectionMapping,
   SchoolUser,
-  SchoolInfo
+  SchoolInfo,
+  TimetableEntry
 } from './types';
 import { DEFAULT_SECTION_MAPPING } from './utils/sectionDetector';
 import { 
@@ -554,6 +555,26 @@ if (currentUser.schoolId) {
     await saveSchoolData(currentUser.schoolId, 'teachers', updatedTeacher.id, updatedTeacher);
   };
 
+
+  const handleUpdateMyTimetable = async (
+  teacher: Teacher,
+  updatedTimetable: TimetableEntry[]
+) => {
+  if (!currentUser) return;
+
+  const updatedTeacher: Teacher = {
+    ...teacher,
+    timetable: updatedTimetable,
+  };
+
+  await saveSchoolData(
+    currentUser.schoolId,
+    'teachers',
+    teacher.id,
+    updatedTeacher
+  );
+};
+
   const handleBulkUpdateTeachers = async (updatedList: Teacher[]) => {
     if (!currentUser) return;
     for (const t of updatedList) {
@@ -616,33 +637,143 @@ if (currentUser.schoolId) {
     await saveSchoolData(currentUser.schoolId, 'notifications', id, newNotif);
   };
 
-  const handleApproveLeave = async (leaveId: string, approvedBy: string, autoProxies: ProxyAssignment[]) => {
-    if (!currentUser) return;
-    const affectedLeave = leaves.find(l => l.id === leaveId);
-    if (!affectedLeave) return;
+  const handleApproveLeave = async (
+  leaveId: string,
+  approvedBy: string,
+  autoProxies: ProxyAssignment[]
+) => {
+  if (!currentUser) return;
 
-    // Approve leave
-    await saveSchoolData(currentUser.schoolId, 'leaves', leaveId, {
+  const affectedLeave = leaves.find(l => l.id === leaveId);
+  if (!affectedLeave) return;
+
+  const teacher = teachers.find(
+    item => item.id === affectedLeave.teacherId
+  );
+
+  const now = new Date().toISOString();
+
+  // 1. Approve leave
+  await saveSchoolData(
+    currentUser.schoolId,
+    'leaves',
+    leaveId,
+    {
       ...affectedLeave,
       status: 'Approved',
       processedBy: approvedBy
-    });
+    }
+  );
 
-    // Mark teacher on leave in database
-    const t = teachers.find(item => item.id === affectedLeave.teacherId);
-    if (t) {
-      await saveSchoolData(currentUser.schoolId, 'teachers', t.id, {
-        ...t,
+  if (teacher) {
+    // 2. Mark teacher as on leave
+    await saveSchoolData(
+      currentUser.schoolId,
+      'teachers',
+      teacher.id,
+      {
+        ...teacher,
         status: 'On Leave',
-        leaveBalance: Math.max(0, t.leaveBalance - 1)
-      });
+        leaveBalance: Math.max(0, teacher.leaveBalance - 1)
+      }
+    );
+
+    // 3. Use teacher's assigned sessions,
+    // or all active school sessions as fallback
+    const teacherSessionIds =
+      teacher.sessions && teacher.sessions.length > 0
+        ? teacher.sessions
+        : sessions
+            .filter(session => session.status === 'Active')
+            .map(session => session.id);
+
+    // 4. Create all dates from startDate to endDate
+    const leaveDates: string[] = [];
+
+    const currentDate = new Date(
+      `${affectedLeave.startDate}T00:00:00`
+    );
+
+    const endDate = new Date(
+      `${affectedLeave.endDate}T00:00:00`
+    );
+
+    while (currentDate <= endDate) {
+      const year = currentDate.getFullYear();
+      const month = String(
+        currentDate.getMonth() + 1
+      ).padStart(2, '0');
+      const day = String(
+        currentDate.getDate()
+      ).padStart(2, '0');
+
+      leaveDates.push(`${year}-${month}-${day}`);
+      currentDate.setDate(currentDate.getDate() + 1);
     }
 
-    // Append newly scheduled auto proxies
-    if (autoProxies.length > 0) {
-      await handleAddProxies(autoProxies);
+    // 5. Save attendance for each leave date and session
+    const newAttendanceRecords: SessionAttendance[] = [];
+
+    for (const leaveDate of leaveDates) {
+      for (const sessionId of teacherSessionIds) {
+        const attendanceId =
+          `ATT_${teacher.id}_${sessionId}_${leaveDate}`;
+
+        const existingAttendance = sessionAttendance.find(
+          attendance =>
+            attendance.teacherId === teacher.id &&
+            attendance.sessionId === sessionId &&
+            attendance.date === leaveDate
+        );
+
+        const attendanceRecord: SessionAttendance = {
+          ...existingAttendance,
+          id: attendanceId,
+          schoolId: currentUser.schoolId,
+          teacherId: teacher.id,
+          teacherName: teacher.name,
+          sessionId,
+          date: leaveDate,
+          status: 'On Leave',
+          remarks: `Automatically marked after approval of leave ${leaveId}`,
+          markedBy: currentUser.uid,
+          markedByName:
+            currentUser.name ||
+            currentUser.email ||
+            approvedBy,
+          createdAt: existingAttendance?.createdAt || now,
+          updatedAt: now
+        };
+
+        await saveSchoolData(
+          currentUser.schoolId,
+          'attendance',
+          attendanceId,
+          attendanceRecord
+        );
+
+        newAttendanceRecords.push(attendanceRecord);
+      }
     }
-  };
+
+    // 6. Update the page immediately without waiting for refresh
+    setSessionAttendance(previous => {
+      const newIds = new Set(
+        newAttendanceRecords.map(record => record.id)
+      );
+
+      return [
+        ...previous.filter(record => !newIds.has(record.id)),
+        ...newAttendanceRecords
+      ];
+    });
+  }
+
+  // 7. Save generated proxy assignments
+  if (autoProxies.length > 0) {
+    await handleAddProxies(autoProxies);
+  }
+};
 
   const handleRejectLeave = async (leaveId: string) => {
     if (!currentUser) return;
@@ -1148,17 +1279,27 @@ if (isMarketingRoute) {
                   </button>
                 </div>
               )}
-              <TeacherAppView
-                teachers={reconciledTeachers}
-                proxies={proxies}
-                leaves={leaves}
-                onApplyLeave={handleApplyLeave}
-                onUpdateProxyStatus={handleUpdateProxyStatus}
-                onSendAdminNotification={handleSendAdminNotification}
-                dateString={dateString}
-                loggedInTeacherId={currentUser.role === 'Teacher' ? (currentUser.teacherId || 'EMP101') : undefined}
-                schoolName={schoolInfo?.name || 'School Portal'}
-              />
+             <TeacherAppView
+  teachers={reconciledTeachers}
+  proxies={proxies}
+  leaves={leaves}
+
+  sessionOptions={sessions}
+  schoolId={currentUser.schoolId}
+
+  onApplyLeave={handleApplyLeave}
+  onUpdateProxyStatus={handleUpdateProxyStatus}
+  onSendAdminNotification={handleSendAdminNotification}
+  onUpdateMyTimetable={handleUpdateMyTimetable}
+
+  dateString={dateString}
+  loggedInTeacherId={
+    currentUser.role === 'Teacher'
+      ? currentUser.teacherId
+      : undefined
+  }
+  schoolName={schoolInfo?.name || 'School Portal'}
+/>
               {currentUser.role === 'Teacher' && (
                 <div className="flex justify-center pt-6">
                   <button
@@ -1232,9 +1373,41 @@ if (isMarketingRoute) {
                   onUpdateTeacher={handleUpdateTeacher}
                   sessionAttendance={sessionAttendance}
                   onUpdateAttendance={(updated) => {
-                    setSessionAttendance(updated);
-                    updated.forEach(att => saveSchoolData(currentUser.schoolId, 'attendance', att.id, att));
-                  }}
+  const attendanceWithDetails = updated.map(att => ({
+    ...att,
+
+    schoolId: currentUser.schoolId,
+
+    teacherName:
+      reconciledTeachers.find(
+        teacher => teacher.id === att.teacherId
+      )?.name || '',
+
+    markedBy: currentUser.uid,
+
+    markedByName: currentUser.name || currentUser.email || '',
+
+    createdAt: att.createdAt || new Date().toISOString(),
+
+    updatedAt: new Date().toISOString()
+  }));
+
+  setSessionAttendance(attendanceWithDetails);
+
+  attendanceWithDetails.forEach(att => {
+    saveSchoolData(
+      currentUser.schoolId,
+      'attendance',
+      att.id,
+      att
+    ).catch(error => {
+      console.error(
+        `Failed to save attendance ${att.id}:`,
+        error
+      );
+    });
+  });
+}}
                   dateString={dateString}
                   currentUserRole={currentUser?.role}
                   currentUser={currentUser}

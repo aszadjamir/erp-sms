@@ -85,7 +85,7 @@ export default function Contact() {
                   <div>
                     <p className="font-extrabold text-white">Email Communications</p>
                     <p className="text-slate-300 font-mono">support@schoolshuffle.com</p>
-                    <p className="text-slate-300 font-mono">sales@schoolshuffle.com</p>
+                    <p className="text-slate-300 font-mono">aszadjamir111@gmail.com</p>
                   </div>
                 </div>
 
@@ -93,8 +93,8 @@ export default function Contact() {
                   <Phone className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-extrabold text-white">Phone & Toll-Free Line</p>
-                    <p className="text-slate-300 font-mono">+1 (800) 555-SHUFFLE</p>
-                    <p className="text-slate-300 font-mono">+1 (555) 234-5678</p>
+                    <p className="text-slate-300 font-mono">+91 7439669046</p>
+                    <p className="text-slate-300 font-mono">+91 6395409734</p>
                   </div>
                 </div>
 
@@ -103,8 +103,8 @@ export default function Contact() {
                   <div>
                     <p className="font-extrabold text-white">Headquarters Address</p>
                     <p className="text-slate-300">SchoolShuffle Inc.</p>
-                    <p className="text-slate-300">100 Education Way, Suite 400</p>
-                    <p className="text-slate-300">Austin, TX 78701, USA</p>
+                    <p className="text-slate-300">Garulia main road</p>
+                    <p className="text-slate-300">Kolkata, West Bengal 743133 India</p>
                   </div>
                 </div>
 
@@ -234,7 +234,7 @@ export default function Contact() {
                       required
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      placeholder="+1 (555) 000-0000"
+                      placeholder="+91 456 566 7654"
                       className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:bg-white"
                     />
                   </div>

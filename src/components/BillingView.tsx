@@ -314,13 +314,14 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
       console.error('Error fetching billing status:', err);
       const storedStatus = localStorage.getItem('school_subscription_status') || 'unsubscribed';
       setBillingInfo({
-        success: true,
-        subscription_status: storedStatus,
-        razorpay_customer_id: null,
-        razorpay_subscription_id: null,
-        trial_start: localStorage.getItem('school_trial_start_date') || null,
-        trial_end: null
-      });
+  success: true,
+  subscription_status: storedStatus,
+  razorpay_customer_id: undefined,
+  razorpay_subscription_id: undefined,
+  trial_start:
+    localStorage.getItem('school_trial_start_date') || undefined,
+  trial_end: undefined
+});
       setErrorMsg('Billing details retrieval failed. Running in offline fallback.');
     } finally {
       setStatusLoading(false);
@@ -331,6 +332,57 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
     fetchBillingStatus();
   }, [currentUser?.uid, currentUser?.schoolId]);
 
+  
+const handleActivateTrial = async () => {
+  try {
+    setLoading(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    const trialStart = new Date();
+    const trialEnd = new Date();
+
+    trialEnd.setDate(trialEnd.getDate() + 14);
+
+    localStorage.setItem(
+      'school_subscription_status',
+      'trial'
+    );
+
+    localStorage.setItem(
+      'school_trial_start_date',
+      trialStart.toISOString()
+    );
+
+    localStorage.setItem(
+      'school_trial_end_date',
+      trialEnd.toISOString()
+    );
+
+    setBillingInfo(previous => ({
+      ...previous,
+      success: true,
+      subscription_status: 'trial',
+      trial_start: trialStart.toISOString(),
+      trial_end: trialEnd.toISOString()
+    }));
+
+    setSuccessMsg(
+      'Your 14-day trial has been activated successfully.'
+    );
+  } catch (error) {
+    console.error(
+      'Failed to activate trial:',
+      error
+    );
+
+    setErrorMsg(
+      'Failed to activate the free trial.'
+    );
+  } finally {
+    setLoading(false);
+  }
+};
   // Unified Standard Orders checkout launcher
   const handleLaunchCheckout = async (targetAmount: number, isTrial: boolean) => {
     setCheckoutIsTrial(isTrial);
@@ -744,7 +796,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
                   <div className="pt-6">
                     <button
                       disabled={loading || planDetails.isPremium}
-                      onClick={() => handleLaunchCheckout(199900, true)}
+                      onClick={handleActivateTrial}
                       id="activate-trial-btn"
                       className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer ${
                         planDetails.isPremium 

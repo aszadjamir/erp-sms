@@ -33,8 +33,8 @@ export default function Pricing() {
       name: 'Starter',
       targetAudience: 'Small schools (Up to 25 Teachers)',
       badge: 'Small Schools',
-      priceMonthly: 49,
-      priceAnnual: 39,
+      priceMonthly: 15,
+      priceAnnual: 12,
       description: 'Essential proxy scheduling and leave tracking for primary schools and academies looking to digitize morning substitutions.',
       features: [
         'Basic substitute management',
@@ -54,8 +54,8 @@ export default function Pricing() {
       name: 'Professional',
       targetAudience: 'Growing schools (Up to 100 Teachers)',
       badge: 'Most Popular',
-      priceMonthly: 129,
-      priceAnnual: 99,
+      priceMonthly: 20,
+      priceAnnual: 17,
       description: 'Advanced automation with multi-department support, SMS notifications, and analytical attendance reports for K-12 institutions.',
       features: [
         'Everything in Starter, plus:',

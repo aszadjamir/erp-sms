@@ -2,14 +2,15 @@ import React, { useState } from 'react';
 import { Teacher, ProxyAssignment, SchedulingRule, Section, Session } from '../types';
 import { runSmartProxyEngine, UnassignedPeriod } from '../utils/proxyEngine';
 import { PERIOD_TIMINGS } from '../data/mockData';
-import { 
-  Zap, 
-  Settings, 
-  AlertTriangle, 
-  Check, 
-  UserCheck, 
-  Lock, 
-  Bell, 
+import { requestNotificationPermission } from '../firebaseMessaging';
+import {
+  Zap,
+  Settings,
+  AlertTriangle,
+  Check,
+  UserCheck,
+  Lock,
+  Bell,
   RefreshCw,
   Plus,
   HelpCircle,
@@ -28,7 +29,7 @@ export interface LiveDispatchLog {
   teacherName: string;
   phoneNumber: string;
   message: string;
-  preferredChannel: 'sms' | 'whatsapp' | 'both';
+  preferredChannel: 'push' | 'sms' | 'whatsapp' | 'both';
   status: 'pending' | 'delivered' | 'failed' | 'simulated';
   details?: { channel: string; status: string; sid?: string; error?: string }[];
 }
@@ -86,7 +87,9 @@ export default function ProxyEngineView({
   });
 
   // Toggles the channel choice
-  const [preferredChannel, setPreferredChannel] = useState<'sms' | 'whatsapp' | 'both'>('both');
+  const [preferredChannel, setPreferredChannel] =
+    useState<'push' | 'sms' | 'whatsapp' | 'both'>('both');
+
   const [isDispatching, setIsDispatching] = useState(false);
 
   // Sync logs to localStorage
@@ -180,34 +183,64 @@ export default function ProxyEngineView({
   };
 
   // Commit recommendations and save
-  const handleCommitAssignments = async () => {
-    if (allocationPreview.length === 0 && unassignedPreview.length === 0) return;
+const handleCommitAssignments = async () => {
+  if (preferredChannel === 'push') {
+    const token = await requestNotificationPermission();
 
-    setIsDispatching(true);
-    onAddProxies(allocationPreview);
+    if (!token) {
+      alert(
+        'Push notification permission was denied or the token could not be generated.'
+      );
+      return;
+    }
 
-    const nowStr = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + ' ' + new Date().toLocaleDateString('en-US');
-    const newLogs: LiveDispatchLog[] = [];
+    console.log('FCM Token:', token);
+  }
 
-    // Pre-create pending logs for each allocation to display in the monitor right away
-    allocationPreview.forEach(p => {
-      const targetTeacher = teachers.find(t => t.id === p.proxyTeacherId);
-      const phone = targetTeacher?.mobile || '+1234567890';
-      const message = `Substitute Alert: You are assigned to Class ${p.className} (Period ${p.period}) for ${p.subject} on ${dateString}. Report by ${p.time.split(' - ')[0]}.`;
-      
-      const logId = `DISPATCH_${Math.floor(100000 + Math.random() * 900000)}`;
-      newLogs.push({
-        id: logId,
-        timestamp: nowStr,
-        teacherId: p.proxyTeacherId,
-        teacherName: p.proxyTeacherName,
-        phoneNumber: phone,
-        message,
-        preferredChannel: preferredChannel,
-        status: 'pending'
-      });
+  if (
+    allocationPreview.length === 0 &&
+    unassignedPreview.length === 0
+  ) {
+    return;
+  }
+
+  setIsDispatching(true);
+  onAddProxies(allocationPreview);
+
+  const nowStr =
+    new Date().toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit'
+    }) +
+    ' ' +
+    new Date().toLocaleDateString('en-US');
+
+  const newLogs: LiveDispatchLog[] = [];
+
+  allocationPreview.forEach((p) => {
+    const targetTeacher = teachers.find(
+      (t) => t.id === p.proxyTeacherId
+    );
+
+    const phone = targetTeacher?.mobile || '+1234567890';
+
+    const message = `Substitute Alert: You are assigned to Class ${p.className} (Period ${p.period}) for ${p.subject} on ${dateString}. Report by ${p.time.split(' - ')[0]}.`;
+
+    const logId = `DISPATCH_${Math.floor(
+      100000 + Math.random() * 900000
+    )}`;
+
+    newLogs.push({
+      id: logId,
+      timestamp: nowStr,
+      teacherId: p.proxyTeacherId,
+      teacherName: p.proxyTeacherName,
+      phoneNumber: phone,
+      message,
+      preferredChannel,
+      status: 'pending'
     });
-
+  });
     // Update dispatch logs state with the pending items
     const updatedLogsList = [...newLogs, ...dispatchLogs];
     saveDispatchLogs(updatedLogsList);
@@ -252,7 +285,7 @@ export default function ProxyEngineView({
         });
 
         const data = await response.json();
-        
+
         // Update individual log item status
         if (response.ok && data.success) {
           targetLog.status = data.simulated ? 'simulated' : 'delivered';
@@ -318,7 +351,7 @@ export default function ProxyEngineView({
     if (!overrideTarget) return;
 
     const timeString = PERIOD_TIMINGS[overrideTarget.period] || '';
-    
+
     const manualProxy: ProxyAssignment = {
       id: `PRX${Math.floor(100000 + Math.random() * 900000)}`,
       date: dateString,
@@ -375,11 +408,10 @@ export default function ProxyEngineView({
           <button
             id="tab-engine-run"
             onClick={() => setActiveTab('run')}
-            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-              activeTab === 'run'
+            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${activeTab === 'run'
                 ? 'bg-white text-blue-600 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
           >
             Run Proxy Allocations
           </button>
@@ -394,11 +426,10 @@ export default function ProxyEngineView({
           <button
             id="tab-engine-rules"
             onClick={() => setActiveTab('rules')}
-            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'rules'
+            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === 'rules'
                 ? 'bg-white text-blue-600 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
           >
             <Settings className="w-3.5 h-3.5" />
             Scheduling Rules
@@ -406,11 +437,10 @@ export default function ProxyEngineView({
           <button
             id="tab-engine-monitor"
             onClick={() => setActiveTab('monitor')}
-            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'monitor'
+            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === 'monitor'
                 ? 'bg-white text-blue-600 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
           >
             <Bell className="w-3.5 h-3.5 text-blue-500" />
             Twilio Dispatch Monitor
@@ -567,7 +597,7 @@ export default function ProxyEngineView({
       {activeTab === 'run' && (
         /* Main Proxy scheduler Tab */
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-          
+
           {/* Column 1: Bulk Absence Marker (Checkboxes) */}
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col h-[580px]">
             <div className="shrink-0">
@@ -646,34 +676,33 @@ export default function ProxyEngineView({
                 <div className="text-center py-8 text-xs text-slate-400 italic">No matching teachers found.</div>
               ) : (
                 filteredAbsentTeachers.map((t) => {
-                const isSelected = selectedAbsentIds.includes(t.id);
-                return (
-                  <div
-                    key={t.id}
-                    id={`checkbox-row-${t.id}`}
-                    onClick={() => handleToggleAbsent(t.id)}
-                    className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-colors ${
-                      isSelected 
-                        ? 'border-red-200 bg-red-50/10' 
-                        : 'border-slate-150 hover:bg-slate-50/50'
-                    }`}
-                  >
-                    <div className="flex items-center space-x-3">
-                      <input
-                        id={`checkbox-input-${t.id}`}
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => {}} // handled by row click
-                        className="rounded border-slate-300 text-red-600 focus:ring-red-500 shrink-0 h-4 w-4 cursor-pointer"
-                      />
-                      <div>
-                        <span className="text-xs font-semibold text-slate-800 block">{t.name}</span>
-                        <span className="text-[10px] text-slate-400 font-medium">{t.id} • {t.section} • {t.department}</span>
+                  const isSelected = selectedAbsentIds.includes(t.id);
+                  return (
+                    <div
+                      key={t.id}
+                      id={`checkbox-row-${t.id}`}
+                      onClick={() => handleToggleAbsent(t.id)}
+                      className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-colors ${isSelected
+                          ? 'border-red-200 bg-red-50/10'
+                          : 'border-slate-150 hover:bg-slate-50/50'
+                        }`}
+                    >
+                      <div className="flex items-center space-x-3">
+                        <input
+                          id={`checkbox-input-${t.id}`}
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => { }} // handled by row click
+                          className="rounded border-slate-300 text-red-600 focus:ring-red-500 shrink-0 h-4 w-4 cursor-pointer"
+                        />
+                        <div>
+                          <span className="text-xs font-semibold text-slate-800 block">{t.name}</span>
+                          <span className="text-[10px] text-slate-400 font-medium">{t.id} • {t.section} • {t.department}</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              }))}
+                  );
+                }))}
             </div>
 
             {/* Execute Button */}
@@ -767,7 +796,7 @@ export default function ProxyEngineView({
                   {/* Successful Cover recommendations */}
                   <div>
                     <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Automated Cover Proposals ({allocationPreview.length})</h4>
-                    
+
                     {allocationPreview.length === 0 ? (
                       <p className="text-xs text-slate-400 italic py-4 text-center">No proxy assignments generated.</p>
                     ) : (
@@ -794,7 +823,7 @@ export default function ProxyEngineView({
                                 <p className="text-[10px] text-slate-400 uppercase">Recommended Cover</p>
                                 <span className="text-xs font-semibold text-blue-600">{p.proxyTeacherName}</span>
                               </div>
-                              
+
                               <button
                                 id={`override-assign-btn-${idx}`}
                                 onClick={() => openOverrideDialog(p, idx, false)}
@@ -821,6 +850,7 @@ export default function ProxyEngineView({
                       onChange={(e: any) => setPreferredChannel(e.target.value)}
                       className="text-xs bg-white border border-slate-200 rounded-lg py-1 px-2.5 focus:outline-none focus:ring-1 focus:ring-blue-500 font-bold text-slate-700 cursor-pointer"
                     >
+                      <option value="push">Push Notification Only</option>
                       <option value="both">Both SMS & WhatsApp</option>
                       <option value="sms">SMS Only</option>
                       <option value="whatsapp">WhatsApp Only</option>
@@ -840,9 +870,8 @@ export default function ProxyEngineView({
                       id="save-notify-btn"
                       onClick={handleCommitAssignments}
                       disabled={isDispatching}
-                      className={`px-6 py-2.5 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer transition-all ${
-                        isDispatching ? 'bg-slate-400 cursor-not-allowed animate-pulse' : 'bg-blue-600 hover:bg-blue-700'
-                      }`}
+                      className={`px-6 py-2.5 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer transition-all ${isDispatching ? 'bg-slate-400 cursor-not-allowed animate-pulse' : 'bg-blue-600 hover:bg-blue-700'
+                        }`}
                     >
                       {isDispatching ? (
                         <>
@@ -997,7 +1026,7 @@ export default function ProxyEngineView({
                             onClick={async () => {
                               // Mark status as pending
                               setDispatchLogs(prev => prev.map(l => l.id === log.id ? { ...l, status: 'pending' } : l));
-                              
+
                               try {
                                 const response = await fetch('/api/notifications/send-dispatch', {
                                   method: 'POST',
@@ -1065,9 +1094,9 @@ export default function ProxyEngineView({
                   Class {overrideTarget.className}, Period {overrideTarget.period} ({overrideTarget.subject}) • Absent: {overrideTarget.absentTeacherName}
                 </p>
               </div>
-              <button 
+              <button
                 id="close-override-btn"
-                onClick={() => setOverrideModalOpen(false)} 
+                onClick={() => setOverrideModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1077,7 +1106,7 @@ export default function ProxyEngineView({
             {/* List of present teachers with detailed availability analysis */}
             <div className="p-6 space-y-4 max-h-[400px] overflow-y-auto">
               <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Select Substitute Teacher</span>
-              
+
               <div className="space-y-2">
                 {teachers
                   .filter(t => t.id !== overrideTarget.absentTeacherId && t.status === 'Present')
@@ -1108,16 +1137,14 @@ export default function ProxyEngineView({
                         key={t.id}
                         id={`override-teacher-row-${t.id}`}
                         onClick={() => !isBusy && applyOverride(t)}
-                        className={`p-3 rounded-xl border flex items-center justify-between text-xs transition-all ${
-                          isBusy 
-                            ? 'bg-slate-100/50 border-slate-50 opacity-50 cursor-not-allowed' 
+                        className={`p-3 rounded-xl border flex items-center justify-between text-xs transition-all ${isBusy
+                            ? 'bg-slate-100/50 border-slate-50 opacity-50 cursor-not-allowed'
                             : 'bg-white border-slate-200 hover:border-blue-200 hover:bg-blue-50/10 cursor-pointer'
-                        }`}
+                          }`}
                       >
                         <div className="flex items-start space-x-3">
-                          <div className={`w-2 h-8 rounded-full ${
-                            isBusy ? 'bg-slate-300' : 'bg-blue-500'
-                          }`} />
+                          <div className={`w-2 h-8 rounded-full ${isBusy ? 'bg-slate-300' : 'bg-blue-500'
+                            }`} />
                           <div>
                             <span className="font-semibold text-slate-800 block">{t.name} ({t.id})</span>
                             <span className="text-[10px] text-slate-400 font-medium">

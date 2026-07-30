@@ -261,17 +261,17 @@ export default function WebsiteLayout() {
                 </li>
                 <li className="flex items-center gap-2">
                   <Phone className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                  <a href="tel:+18005557483" className="hover:text-white transition-colors">
-                    +1 (800) 555-SHUFFLE
+                  <a href="tel:+917439669046" className="hover:text-white transition-colors">
+                    +91 7439669046
                   </a>
                 </li>
                 <li className="flex items-start gap-2">
                   <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
-                  <span>100 Education Way, Suite 400, Austin, TX 78701</span>
+                  <span>Garulia main road, Kolkata, West Bengal 743133, India</span>
                 </li>
                 <li className="flex items-center gap-2 pt-1 text-[11px] text-slate-500 font-mono">
                   <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                  Mon - Fri: 8:00 AM - 6:00 PM EST
+                  Mon - Sat: 9:00 AM - 7:00 PM IST
                 </li>
               </ul>
             </div>

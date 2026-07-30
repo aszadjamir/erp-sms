@@ -65,9 +65,9 @@ const firebaseConfig = {
 
 export const hasFirebaseConfig = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
 
-let app: FirebaseApp | null = null;
-let auth: Auth | null = null;
-let db: Firestore | null = null;
+export let app: FirebaseApp | null = null;
+export let auth: Auth | null = null;
+export let db: Firestore | null = null;
 
 if (hasFirebaseConfig) {
   try {

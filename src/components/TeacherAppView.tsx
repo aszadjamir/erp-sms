@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
-import { Teacher, ProxyAssignment, LeaveRequest } from '../types';
+import {
+  Teacher,
+  ProxyAssignment,
+  LeaveRequest,
+  TimetableEntry
+} from '../types';
+import TeacherTimetableView from './TeacherTimetableView';
 import { 
   Calendar, 
   Clock, 
@@ -25,6 +31,9 @@ interface TeacherAppViewProps {
   teachers: Teacher[];
   proxies: ProxyAssignment[];
   leaves: LeaveRequest[];
+  sessionOptions: any[];
+schoolId: string;
+onUpdateMyTimetable: (teacher: Teacher, updatedTimetable: TimetableEntry[]) => Promise<void>;
   onApplyLeave: (newLeave: LeaveRequest) => void;
   onUpdateProxyStatus: (proxyId: string, status: any) => void;
   onSendAdminNotification: (title: string, msg: string, channels: any[]) => void;
@@ -37,15 +46,20 @@ export default function TeacherAppView({
   teachers,
   proxies,
   leaves,
+  sessionOptions,
+  schoolId,
   onApplyLeave,
   onUpdateProxyStatus,
   onSendAdminNotification,
+  onUpdateMyTimetable,
   dateString,
   loggedInTeacherId,
   schoolName = "School Portal"
 }: TeacherAppViewProps) {
   const [activeTeacherId, setActiveTeacherId] = useState<string>(loggedInTeacherId || teachers[0]?.id || '');
-  
+  const [activeTeacherView, setActiveTeacherView] = useState<
+  'dashboard' | 'timetable'
+>('dashboard');
   // Update activeTeacherId if loggedInTeacherId changes
   React.useEffect(() => {
     if (loggedInTeacherId) {
@@ -187,6 +201,35 @@ export default function TeacherAppView({
 
       {currentTeacher ? (
         <div className="space-y-6">
+          {/* Teacher Portal Navigation */}
+<div className="bg-white border border-slate-200 rounded-2xl p-2 shadow-sm flex flex-wrap gap-2">
+  <button
+    type="button"
+    onClick={() => setActiveTeacherView('dashboard')}
+    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+      activeTeacherView === 'dashboard'
+        ? 'bg-indigo-600 text-white shadow-sm'
+        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+    }`}
+  >
+    Dashboard
+  </button>
+
+  <button
+    type="button"
+    onClick={() => setActiveTeacherView('timetable')}
+    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+      activeTeacherView === 'timetable'
+        ? 'bg-indigo-600 text-white shadow-sm'
+        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+    }`}
+  >
+    <Calendar className="w-4 h-4" />
+    My Timetable
+  </button>
+</div>
+{activeTeacherView === 'dashboard' && (
+  <>
           {/* Summary Stats Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {/* Today's Attendance */}
@@ -504,13 +547,30 @@ export default function TeacherAppView({
               </div>
             </div>
 
-          </div>
+                    </div>
 
         </div>
-      </div>
-      ) : (
-        <p className="text-gray-500">Please load teachers first.</p>
+
+        </>
       )}
+      {activeTeacherView === 'timetable' && currentTeacher && (
+  <TeacherTimetableView
+    currentUser={{
+      uid: currentTeacher.id,
+      email: currentTeacher.email || '',
+      schoolId: schoolId,
+      teacherId: currentTeacher.id,
+    }}
+    teachers={teachers}
+    sessionOptions={sessionOptions}
+    onSaveTimetable={onUpdateMyTimetable}
+  />
+)}
+
+      </div>
+    ) : (
+      <p className="text-gray-500">Please load teachers first.</p>
+    )}
 
     </div>
   );

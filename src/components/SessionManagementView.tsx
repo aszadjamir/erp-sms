@@ -106,6 +106,7 @@ export default function SessionManagementView({
 }: SessionManagementViewProps) {
   const isAdmin =
   currentUserRole === 'Administrator' ||
+  currentUserRole === 'School Admin' ||
   !currentUserRole;
 
   // Filter & Search state

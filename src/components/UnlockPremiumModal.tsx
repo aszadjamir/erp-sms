@@ -26,7 +26,8 @@ export const UnlockPremiumModal: React.FC<UnlockPremiumModalProps> = ({
 
   const sub = computeSchoolSubscription(schoolInfo);
   const isAdmin =
-  currentUserRole === 'Administrator';
+  currentUserRole === 'Administrator' ||
+  currentUserRole === 'School Admin';
 
   const premiumFeatures = [
     'AI Timetable Optimizer & Auto Repair',

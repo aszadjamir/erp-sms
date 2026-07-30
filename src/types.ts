@@ -111,27 +111,66 @@ export interface Session {
 
 export interface SessionAttendance {
   id: string;
+
+  schoolId?: string;
+
   teacherId: string;
+  teacherName?: string;
+
   sessionId: string;
   date: string;
+
   status: TeacherStatus;
+
+  checkInTime?: string;
+  checkOutTime?: string;
+  lateMinutes?: number;
+  remarks?: string;
+
+  markedBy?: string;
+  markedByName?: string;
+
+  createdAt?: string;
   updatedAt?: string;
 }
 
 export interface TimetableEntry {
-  day: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
-  period: number; // 1 to 8 or dynamic
-  className: string; // e.g. "7A", "LKG", "10B"
+  entryType?: 'Class' | 'Administrative Work' | 'Free Period';
+
+  day:
+    | 'Monday'
+    | 'Tuesday'
+    | 'Wednesday'
+    | 'Thursday'
+    | 'Friday'
+    | 'Saturday';
+
+  period: number;
+  className: string;
   subject: string;
-  time: string; // e.g. "08:30 AM - 09:15 AM"
-  sessionId: string; // linked session reference
+  time: string;
+  sessionId: string;
+
   school?: string;
   academicYear?: string;
   section?: Section;
   roomNumber?: string;
-  facilityType?: 'Standard' | 'Science Lab' | 'Computer Lab' | 'Language Lab' | 'Library' | 'Smart Classroom' | 'Music Room' | 'Art Room' | 'Auditorium' | 'Sports Facility';
-}
 
+  facilityType?:
+    | 'Standard'
+    | 'Science Lab'
+    | 'Computer Lab'
+    | 'Language Lab'
+    | 'Library'
+    | 'Smart Classroom'
+    | 'Music Room'
+    | 'Art Room'
+    | 'Auditorium'
+    | 'Sports Facility';
+
+  administrativeActivity?: string;
+  administrativeLocation?: string;
+}
 export interface TeacherPreferences {
   preferredFirstPeriod?: boolean;
   preferredLastPeriod?: boolean;
