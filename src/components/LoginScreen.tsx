@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { sendPasswordResetEmail } from 'firebase/auth';
 import { motion } from 'motion/react';
 import { 
   GraduationCap, 
@@ -33,6 +34,7 @@ import {
 } from 'lucide-react';
 import { UserRole } from '../types';
 import { 
+  auth,
   loginUser, 
   registerUser, 
   createSchool, 
@@ -679,18 +681,57 @@ if (signupRole === 'Administrator') {
     }
   };
 
-  const handleForgotPasswordSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!forgotPasswordEmail) return;
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+
+  if (!forgotPasswordEmail.trim()) {
+    setError('Please enter your email address.');
+    return;
+  }
+
+  if (!auth) {
+    setError('Firebase authentication is currently unavailable.');
+    return;
+  }
+
+  try {
+    setError(null);
+
+    await sendPasswordResetEmail(
+      auth,
+      forgotPasswordEmail.trim()
+    );
 
     setForgotPasswordSuccess(true);
+
     setTimeout(() => {
       setForgotPasswordOpen(false);
       setForgotPasswordSuccess(false);
       setForgotPasswordEmail('');
-      setSuccess('A password recovery link has been successfully dispatched.');
+      setSuccess(
+        'A password recovery link has been successfully dispatched.'
+      );
     }, 1500);
-  };
+
+  } catch (error: any) {
+    console.error(
+      '[Auth] Password reset failed:',
+      error
+    );
+
+    if (error.code === 'auth/invalid-email') {
+      setError('Please enter a valid email address.');
+    } else if (error.code === 'auth/too-many-requests') {
+      setError(
+        'Too many password reset attempts. Please try again later.'
+      );
+    } else {
+      setError(
+        'Unable to send the password recovery email. Please try again.'
+      );
+    }
+  }
+};
 
   const fillQuickCredentials = (em: string, pw: string) => {
     setLoginEmail(em);
