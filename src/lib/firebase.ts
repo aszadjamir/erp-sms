@@ -24,6 +24,7 @@ import {
   runTransaction,
   Firestore
 } from 'firebase/firestore';
+import { registerTeacherNotifications } from '../services/registerTeacherNotifications';
 
 const cleanUndefined = (obj: any): any => {
   if (obj === undefined) return null;
@@ -1295,6 +1296,8 @@ export const subscribeToAuthChanges = (onUserChanged: (user: SchoolUser | null) 
 
   let unsubscribeSnapshot: (() => void) | null = null;
 
+  let notificationRegisteredForUid: string | null = null;
+
   const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
     // Clean up previous snapshot listener if any
     if (unsubscribeSnapshot) {
@@ -1309,12 +1312,35 @@ export const subscribeToAuthChanges = (onUserChanged: (user: SchoolUser | null) 
           // Subscribe to real-time changes of the user profile document in Firestore
           unsubscribeSnapshot = onSnapshot(
             doc(db, 'users', firebaseUser.uid),
-            (docSnap) => {
+            async (docSnap) => {
               if (docSnap.exists()) {
                 const userData = docSnap.data() as SchoolUser;
                 console.log(`[Auth Log] Retrieved user profile from Firestore (Snapshot) | UID: ${firebaseUser.uid} | Email: ${firebaseUser.email} | School ID: ${userData.schoolId}`);
                 localStorage.setItem('school_logged_user', JSON.stringify(userData));
                 onUserChanged(userData);
+                const isTeacher =
+  userData.role === 'Teacher' ||
+  String(userData.role).toLowerCase() === 'teacher';
+
+if (
+  isTeacher &&
+  notificationRegisteredForUid !== firebaseUser.uid
+) {
+  notificationRegisteredForUid = firebaseUser.uid;
+
+  try {
+    await registerTeacherNotifications(firebaseUser, {
+      schoolId: userData.schoolId,
+      teacherId: userData.teacherId,
+      name: userData.name,
+    });
+
+    console.log("[FCM] Teacher notification registered.");
+  } catch (error) {
+    notificationRegisteredForUid = null;
+    console.error("[FCM] Registration failed:", error);
+  }
+}
               } else {
                 console.warn(`[Auth Log] Authenticated user (UID: ${firebaseUser.uid}) has no document in 'users' collection yet.`);
               }
@@ -1329,6 +1355,7 @@ export const subscribeToAuthChanges = (onUserChanged: (user: SchoolUser | null) 
       }
     } else {
       console.log("[Auth Log] onAuthStateChanged triggered: No active Firebase Auth user.");
+      notificationRegisteredForUid = null;
       localStorage.removeItem('school_logged_user');
       onUserChanged(null);
     }

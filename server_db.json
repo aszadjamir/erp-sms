@@ -189,6 +189,33 @@
       "role": "School Admin",
       "schoolId": "MAHMOOD",
       "createdAt": "2026-07-30T09:20:55.779Z"
+    },
+    {
+      "uid": "NOfXkJygikMi2yjggpd5myRkjeo1",
+      "email": "NOfXkJygikMi2yjggpd5myRkjeo1@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SHABNAM",
+      "createdAt": "2026-07-31T06:43:39.629Z"
+    },
+    {
+      "uid": "G2MJ34nHLSXQvbjyGuBlp5V29kG2",
+      "email": "G2MJ34nHLSXQvbjyGuBlp5V29kG2@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SHABNAM",
+      "createdAt": "2026-07-31T14:30:46.333Z"
+    },
+    {
+      "uid": "IbXDYyFOBzTkR8Y0jijBdukXLFh1",
+      "email": "IbXDYyFOBzTkR8Y0jijBdukXLFh1@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SHABNAM",
+      "createdAt": "2026-07-31T14:33:02.843Z"
     }
   ]
 }

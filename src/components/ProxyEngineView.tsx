@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Teacher, ProxyAssignment, SchedulingRule, Section, Session } from '../types';
 import { runSmartProxyEngine, UnassignedPeriod } from '../utils/proxyEngine';
 import { PERIOD_TIMINGS } from '../data/mockData';
-import { requestNotificationPermission } from '../firebaseMessaging';
+
 import {
   Zap,
   Settings,
@@ -184,18 +184,7 @@ export default function ProxyEngineView({
 
   // Commit recommendations and save
 const handleCommitAssignments = async () => {
-  if (preferredChannel === 'push') {
-    const token = await requestNotificationPermission();
-
-    if (!token) {
-      alert(
-        'Push notification permission was denied or the token could not be generated.'
-      );
-      return;
-    }
-
-    console.log('FCM Token:', token);
-  }
+  
 
   if (
     allocationPreview.length === 0 &&
@@ -250,7 +239,19 @@ const handleCommitAssignments = async () => {
 
     // Trigger dispatches asynchronously (with error boundaries around each promise to avoid crashing anything)
     const dispatchPromises = allocationPreview.map(async (p, idx) => {
+      console.log(
+  '[Notification Debug] Selected channel:',
+  preferredChannel
+);
       const targetLog = newLogs[idx];
+
+if (!targetLog) {
+  console.error(
+    '[Notification Debug] No dispatch log found for index:',
+    idx
+  );
+  return;
+}
       const targetTeacher = teachers.find(t => t.id === p.proxyTeacherId);
       const phone = targetTeacher?.mobile || '+1234567890';
       const message = targetLog.message;
@@ -268,38 +269,106 @@ const handleCommitAssignments = async () => {
         channels as any
       );
 
-      // 2. Dispatch live Twilio message via API
-      try {
-        const response = await fetch('/api/notifications/send-dispatch', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            teacherId: p.proxyTeacherId,
-            teacherName: p.proxyTeacherName,
-            phoneNumber: phone,
-            message: message,
-            preferredChannel: preferredChannel
-          })
-        });
+      // 2. Dispatch Notification
+try {
 
-        const data = await response.json();
+  if (preferredChannel === 'push') {
+    console.log("PUSH SECTION STARTED");
 
-        // Update individual log item status
-        if (response.ok && data.success) {
-          targetLog.status = data.simulated ? 'simulated' : 'delivered';
-          targetLog.details = data.details;
-        } else {
-          targetLog.status = 'failed';
-          targetLog.details = [{ channel: preferredChannel, status: 'failed', error: data.error || data.message || 'Dispatch gateway failed' }];
-        }
-      } catch (err: any) {
-        console.error('Failed to contact notification dispatch endpoint:', err);
-        targetLog.status = 'failed';
-        targetLog.details = [{ channel: preferredChannel, status: 'failed', error: err.message || String(err) }];
-      }
+    console.log('PUSH DATA:', {
+  schoolId: schoolInfo?.schoolId || schoolInfo?.schoolCode || '',
+  teacherId: p.proxyTeacherId
+});
 
+    const response = await fetch('/api/notifications/send-push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        schoolId: schoolInfo?.schoolId || schoolInfo?.schoolCode || '',
+        teacherId: p.proxyTeacherId,
+        title: 'New Proxy Assignment',
+        body: message
+      })
+    });
+
+    const data = await response.json();
+
+    if (response.ok && data.success) {
+
+      targetLog.status = 'delivered';
+
+      targetLog.details = [{
+        channel: 'push',
+        status: 'delivered'
+      }];
+
+    } else {
+
+      targetLog.status = 'failed';
+
+      targetLog.details = [{
+        channel: 'push',
+        status: 'failed',
+        error: data.error
+      }];
+
+    }
+
+  } else {
+
+    const response = await fetch('/api/notifications/send-dispatch', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        teacherId: p.proxyTeacherId,
+        teacherName: p.proxyTeacherName,
+        phoneNumber: phone,
+        message: message,
+        preferredChannel: preferredChannel
+      })
+    });
+
+    const data = await response.json();
+
+    if (response.ok && data.success) {
+
+      targetLog.status = data.simulated
+        ? 'simulated'
+        : 'delivered';
+
+      targetLog.details = data.details;
+
+    } else {
+
+      targetLog.status = 'failed';
+
+      targetLog.details = [{
+        channel: preferredChannel,
+        status: 'failed',
+        error: data.error || data.message
+      }];
+
+    }
+
+  }
+
+} catch (err: any) {
+
+  console.error(err);
+
+  targetLog.status = 'failed';
+
+  targetLog.details = [{
+    channel: preferredChannel,
+    status: 'failed',
+    error: err.message
+  }];
+
+}
       // Dynamic localized update of logs list state
       setDispatchLogs(prev => prev.map(log => log.id === targetLog.id ? { ...targetLog } : log));
     });

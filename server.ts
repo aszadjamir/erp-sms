@@ -18,6 +18,20 @@ import twilio from 'twilio';
 import fs from 'fs';
 import crypto from 'crypto';
 import Razorpay from 'razorpay';
+import {
+  cert,
+  getApps,
+  initializeApp as initializeAdminApp,
+  type App as FirebaseAdminApp,
+} from 'firebase-admin/app';
+
+import {
+  getFirestore as getAdminFirestore,
+} from 'firebase-admin/firestore';
+
+import {
+  getMessaging as getAdminMessaging,
+} from 'firebase-admin/messaging';
 import { createServer as createViteServer } from 'vite';
 
 const DB_PATH = path.join(process.cwd(), 'server_db.json');
@@ -184,6 +198,68 @@ function saveDb() {
 
 async function startServer() {
 
+  const initializeFirebaseAdmin = (): FirebaseAdminApp | null => {
+  const existingApps = getApps();
+
+  if (existingApps.length > 0) {
+    return existingApps[0];
+  }
+
+  const projectId =
+    process.env.FIREBASE_ADMIN_PROJECT_ID;
+
+  const clientEmail =
+    process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
+
+  const privateKey =
+    process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(
+      /\\n/g,
+      '\n'
+    );
+
+  if (!projectId || !clientEmail || !privateKey) {
+    console.warn(
+      '[Firebase Admin] Credentials are missing. Push notifications are disabled.'
+    );
+
+    return null;
+  }
+
+  try {
+    const firebaseAdminApp = initializeAdminApp({
+      credential: cert({
+        projectId,
+        clientEmail,
+        privateKey,
+      }),
+    });
+
+    console.log(
+      '[Firebase Admin] Initialized successfully.'
+    );
+
+    return firebaseAdminApp;
+  } catch (error) {
+    console.error(
+      '[Firebase Admin] Initialization failed:',
+      error
+    );
+
+    return null;
+  }
+};
+
+const firebaseAdminApp =
+  initializeFirebaseAdmin();
+
+const adminDb = firebaseAdminApp
+  ? getAdminFirestore(firebaseAdminApp)
+  : null;
+
+const adminMessaging = firebaseAdminApp
+  ? getAdminMessaging(firebaseAdminApp)
+  : null;
+
   const app = express();
 
    // Serve files from the public folder
@@ -213,6 +289,14 @@ async function startServer() {
       }
 
       const activeChannel = preferredChannel || 'sms';
+
+      if (activeChannel === 'push') {
+  return res.status(400).json({
+    success: false,
+    error: 'Push notifications must use /api/notifications/send-push.',
+    status: 'failed'
+  });
+}
       const results: { channel: string; status: 'delivered' | 'failed' | 'simulated'; sid?: string; error?: string }[] = [];
 
       const accountSid = process.env.TWILIO_ACCOUNT_SID;
@@ -275,7 +359,7 @@ async function startServer() {
               status: 'delivered' as const,
               sid: response.sid
             };
-          } else {
+          } else if (channel === 'whatsapp') {
             // WhatsApp routing
             if (!whatsappNumber) {
               throw new Error('TWILIO_WHATSAPP_NUMBER is not defined in the environment variables.');
@@ -312,12 +396,18 @@ async function startServer() {
         }
       });
 
-      // Await all notification attempts safely
-      const resolvedResults = await Promise.all(sendPromises);
-      
-      const anyFailed = resolvedResults.some(r => r.status === 'failed');
-      const allFailed = resolvedResults.every(r => r.status === 'failed');
+     // Await all notification attempts safely
+const resolvedResults = await Promise.all(sendPromises);
 
+const anyFailed = resolvedResults.some(
+  result => result?.status === 'failed'
+);
+
+const allFailed =
+  resolvedResults.length > 0 &&
+  resolvedResults.every(
+    result => result?.status === 'failed'
+  );
       let responseStatus: 'delivered' | 'failed' | 'pending' = 'delivered';
       if (allFailed) {
         responseStatus = 'failed';
@@ -347,6 +437,193 @@ async function startServer() {
       });
     }
   });
+
+  // API Endpoint: Send Firebase push notification to a teacher
+app.post('/api/notifications/send-push', async (req, res) => {
+  try {
+    // Check whether Firebase Admin started correctly
+    if (!adminDb || !adminMessaging) {
+      return res.status(503).json({
+        success: false,
+        error: 'Firebase Admin is not initialized.'
+      });
+    }
+
+    // Read values sent from the frontend
+    const {
+      schoolId,
+      teacherId,
+      title,
+      body
+    } = req.body;
+
+    // Validate required information
+    if (!schoolId || !teacherId || !title || !body) {
+      return res.status(400).json({
+        success: false,
+        error: 'schoolId, teacherId, title and body are required.'
+      });
+    }
+
+    const normalizedSchoolId = String(schoolId).trim().toUpperCase();
+    const normalizedTeacherId = String(teacherId).trim();
+
+    // First try to find the teacher using both schoolId and teacherId
+let userSnapshot = await adminDb
+  .collection('users')
+  .where('schoolId', '==', normalizedSchoolId)
+  .where('teacherId', '==', normalizedTeacherId)
+  .limit(1)
+  .get();
+
+console.log('[FCM Lookup] Searching teacher:', {
+  schoolId: normalizedSchoolId,
+  teacherId: normalizedTeacherId,
+  exactMatches: userSnapshot.size
+});
+
+// If no exact match exists, search by teacherId only for diagnosis
+if (userSnapshot.empty) {
+  const teacherIdOnlySnapshot = await adminDb
+    .collection('users')
+    .where('teacherId', '==', normalizedTeacherId)
+    .limit(1)
+    .get();
+
+  if (!teacherIdOnlySnapshot.empty) {
+    const foundUserData =
+      teacherIdOnlySnapshot.docs[0].data();
+
+    console.warn('[FCM Lookup] Teacher exists under another school:', {
+      requestedSchoolId: normalizedSchoolId,
+      storedSchoolId: foundUserData.schoolId,
+      teacherId: normalizedTeacherId,
+      role: foundUserData.role
+    });
+
+    return res.status(404).json({
+      success: false,
+      error:
+        `Teacher ${normalizedTeacherId} exists, but their user account is linked to school ` +
+        `"${foundUserData.schoolId || 'unknown'}" instead of "${normalizedSchoolId}".`
+    });
+  }
+
+  console.warn('[FCM Lookup] No user account found for teacher:', {
+    schoolId: normalizedSchoolId,
+    teacherId: normalizedTeacherId
+  });
+
+  return res.status(404).json({
+    success: false,
+    error:
+      `No registered user account was found for teacher ${normalizedTeacherId}.`
+  });
+}
+
+    // Get the teacher's Firebase UID document
+    const teacherUserDocument = userSnapshot.docs[0];
+
+    // Read every registered device under:
+    // users/{uid}/devices
+    const devicesSnapshot = await teacherUserDocument.ref
+      .collection('devices')
+      .where('enabled', '==', true)
+      .get();
+
+    if (devicesSnapshot.empty) {
+      return res.status(404).json({
+        success: false,
+        error: 'No enabled notification device was found for this teacher.'
+      });
+    }
+
+    // Collect valid FCM tokens
+    const tokens = devicesSnapshot.docs
+      .map(deviceDocument => {
+        const deviceData = deviceDocument.data();
+
+        if (
+          deviceData.permission === 'granted' &&
+          typeof deviceData.fcmToken === 'string' &&
+          deviceData.fcmToken.trim()
+        ) {
+          return deviceData.fcmToken.trim();
+        }
+
+        return null;
+      })
+      .filter((token): token is string => token !== null);
+
+    if (tokens.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'No valid FCM token was found for this teacher.'
+      });
+    }
+
+    // Send notification to every registered device
+    const sendResult = await adminMessaging.sendEachForMulticast({
+      tokens,
+
+      notification: {
+        title: String(title),
+        body: String(body)
+      },
+
+      data: {
+        schoolId: normalizedSchoolId,
+        teacherId: normalizedTeacherId
+      },
+
+      webpush: {
+        notification: {
+          title: String(title),
+          body: String(body),
+          icon: '/favicon.ico'
+        }
+      }
+    });
+
+    console.log(
+      `[FCM] Push result for ${normalizedTeacherId}:`,
+      {
+        successCount: sendResult.successCount,
+        failureCount: sendResult.failureCount
+      }
+    );
+
+    // Log individual failures
+    sendResult.responses.forEach((response, index) => {
+      if (!response.success) {
+        console.error(
+          `[FCM] Device ${index + 1} failed:`,
+          response.error
+        );
+      }
+    });
+
+    return res.status(200).json({
+      success: sendResult.successCount > 0,
+      message:
+        sendResult.successCount > 0
+          ? 'Push notification sent successfully.'
+          : 'Push notification failed for all devices.',
+      successCount: sendResult.successCount,
+      failureCount: sendResult.failureCount
+    });
+
+  } catch (error: any) {
+    console.error('[FCM] Push notification failed:', error);
+
+    return res.status(500).json({
+      success: false,
+      error:
+        error?.message ||
+        'Failed to send Firebase push notification.'
+    });
+  }
+});
 
   // --- SCHOOL SHUFFLE AUTHENTICATION & ONBOARDING ENDPOINTS ---
 

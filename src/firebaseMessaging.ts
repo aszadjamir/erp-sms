@@ -68,7 +68,7 @@ export async function requestNotificationPermission(): Promise<string | null> {
       return null;
     }
 
-    console.log('FCM token:', token);
+    console.log("FCM token generated successfully.");
     return token;
   } catch (error) {
     console.error('Firebase notification setup failed:', error);
