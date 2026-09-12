@@ -27,9 +27,10 @@ import { getSchoolInfo, updateSchoolInfo, updateSchoolUser, updateUserPassword }
 interface ProfileViewProps {
   currentUser: SchoolUser;
   onUpdateCurrentUser: (user: SchoolUser) => void;
+  onSchoolInfoUpdate?: () => void;
 }
 
-export default function ProfileView({ currentUser, onUpdateCurrentUser }: ProfileViewProps) {
+export default function ProfileView({ currentUser, onUpdateCurrentUser, onSchoolInfoUpdate }: ProfileViewProps) {
   const [loading, setLoading] = useState(true);
   const [schoolInfo, setSchoolInfo] = useState<SchoolInfo | null>(null);
   
@@ -81,13 +82,13 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
         setAdminPhone(currentUser.phone || '');
         setAdminEmail(currentUser.email || '');
       } catch (error) {
-        console.error("Error loading profile school info:", error);
+        if (import.meta.env.DEV) console.error("Error loading profile school info:", error);
       } finally {
         setLoading(false);
       }
     }
     loadData();
-  }, [currentUser]);
+  }, [currentUser?.uid]);
 
   // Handle saving School Settings
   const handleSaveSchoolInfo = async (e: React.FormEvent) => {
@@ -114,6 +115,9 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
         city: schoolCity
       };
       await updateSchoolInfo(currentUser.schoolId, payload);
+      if (onSchoolInfoUpdate) {
+        onSchoolInfoUpdate();
+      }
       setSchoolAlert({ type: 'success', msg: 'School profile updated successfully!' });
       
       // Auto-clear success message after 4s
@@ -160,6 +164,10 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
     e.preventDefault();
     setPassAlert(null);
 
+    if (!oldPassword) {
+      setPassAlert({ type: 'error', msg: 'Please enter your current password.' });
+      return;
+    }
     if (!newPassword) {
       setPassAlert({ type: 'error', msg: 'Please provide a new password.' });
       return;
@@ -174,6 +182,14 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
     }
 
     try {
+      // Verify old password before updating
+      const pwdKey = 'school_sim_passwords_' + currentUser.schoolId;
+      const pwdStore = JSON.parse(localStorage.getItem(pwdKey) || '{}');
+      if (pwdStore[currentUser.uid] && pwdStore[currentUser.uid] !== oldPassword) {
+        setPassAlert({ type: 'error', msg: 'Current password is incorrect.' });
+        return;
+      }
+
       await updateUserPassword(currentUser.uid, newPassword);
       setPassAlert({ type: 'success', msg: 'Password security credentials updated successfully!' });
       setOldPassword('');
@@ -281,7 +297,7 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
             </div>
 
             {schoolAlert && (
-              <div className={`p-4 rounded-xl flex items-center gap-3 border text-xs font-bold leading-relaxed ${
+              <div className={`p-4 rounded-xl flex items-center gap-3 border text-xs font-bold leading-relaxed transition-all ${
                 schoolAlert.type === 'success' 
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
                   : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -303,7 +319,7 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
                     type="text"
                     value={schoolName}
                     onChange={e => setSchoolName(e.target.value)}
-                    placeholder="e.g. Oakridge International School"
+                    placeholder="e.g. Your School Name"
                     className="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-600 bg-slate-50 focus:bg-white transition-all"
                   />
                 </div>
@@ -369,7 +385,7 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
                       type="email"
                       value={schoolEmail}
                       onChange={e => setSchoolEmail(e.target.value)}
-                      placeholder="office@oakridge.edu"
+                      placeholder="office@yourschool.edu"
                       className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-600 bg-slate-50 focus:bg-white transition-all"
                     />
                   </div>
@@ -429,7 +445,7 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
             </div>
 
             {adminAlert && (
-              <div className={`p-4 rounded-xl flex items-center gap-3 border text-xs font-bold leading-relaxed ${
+              <div className={`p-4 rounded-xl flex items-center gap-3 border text-xs font-bold leading-relaxed transition-all ${
                 adminAlert.type === 'success' 
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
                   : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -476,7 +492,7 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
                       type="email"
                       value={adminEmail}
                       onChange={e => setAdminEmail(e.target.value)}
-                      placeholder="admin@oakridge.edu"
+                      placeholder="admin@yourschool.edu"
                       className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-600 bg-slate-50 focus:bg-white transition-all"
                     />
                   </div>
@@ -527,7 +543,7 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
             </div>
 
             {passAlert && (
-              <div className={`p-4.5 rounded-xl flex items-start gap-3 border text-[11px] font-bold leading-relaxed ${
+              <div className={`p-4.5 rounded-xl flex items-start gap-3 border text-[11px] font-bold leading-relaxed transition-all ${
                 passAlert.type === 'success' 
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
                   : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -542,6 +558,20 @@ export default function ProfileView({ currentUser, onUpdateCurrentUser }: Profil
             )}
 
             <form onSubmit={handleSavePassword} className="space-y-4">
+              <div>
+                <label className="text-[10px] uppercase font-black tracking-wider text-slate-500 block mb-1.5">Current Password</label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-400" />
+                  <input
+                    type={showPasswords ? 'text' : 'password'}
+                    value={oldPassword}
+                    onChange={e => setOldPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-600 bg-slate-50 focus:bg-white transition-all"
+                  />
+                </div>
+              </div>
+
               <div>
                 <div className="flex justify-between items-center mb-1.5">
                   <label className="text-[10px] uppercase font-black tracking-wider text-slate-500">New Master Password</label>

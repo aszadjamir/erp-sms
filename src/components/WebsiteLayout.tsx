@@ -1,84 +1,81 @@
-import React, { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { 
-  GraduationCap, 
-  Menu, 
-  X, 
-  ArrowRight, 
-  ShieldCheck, 
-  Mail, 
-  Phone, 
-  MapPin, 
-  Clock, 
-  Zap, 
-  Sparkles,
+import React, { useState, useEffect } from 'react';
+import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Menu,
+  X,
+  ArrowRight,
+  ShieldCheck,
+  Mail,
+  Phone,
+  MapPin,
+  Clock,
   CheckCircle2,
-  ExternalLink
 } from 'lucide-react';
+import { ScrollProgress } from './Animations';
+import QoreBackground from './QoreBackground';
 
 export default function WebsiteLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const handleScroll = () => setScrolled(window.scrollY > 20);
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
 
   const navItems = [
     { name: 'About', path: '/about' },
     { name: 'Features', path: '/features' },
     { name: 'Pricing', path: '/pricing' },
+    { name: 'Team', path: '/team' },
     { name: 'Contact', path: '/contact' },
-    { name: 'Privacy Policy', path: '/privacy' },
-    { name: 'Terms & Conditions', path: '/terms' },
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
-      
-      {/* Top Banner Notice */}
-      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white text-xs font-medium py-2 px-4 text-center flex items-center justify-center gap-2 shadow-xs">
-        <span className="inline-flex items-center gap-1 bg-blue-500/20 border border-blue-400/30 text-blue-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
-          <Sparkles className="w-3 h-3 text-amber-300" /> New Release 2026
-        </span>
-        <span className="hidden sm:inline">AI-powered proxy assignment & dynamic class range mapping is live!</span>
-        <Link 
-          to="/contact" 
-          className="underline font-bold text-blue-300 hover:text-white transition-colors flex items-center gap-0.5 ml-1"
-        >
-          Request a Demo <ArrowRight className="w-3 h-3" />
-        </Link>
-      </div>
+    <div className="min-h-screen bg-transparent flex flex-col font-sans text-white antialiased selection:bg-indigo-500/30 selection:text-white relative">
+      <QoreBackground showGridLines={true} showFade={false} showBlueAccent={false} videoName="galaxy" />
+      <ScrollProgress />
 
-      {/* Website Header */}
-      <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-50 shadow-2xs transition-all">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between">
-          
-          {/* Logo & Brand */}
-          <Link to="/about" className="flex items-center space-x-3 group">
-            <div className="w-10 h-10 bg-gradient-to-tr from-blue-600 via-indigo-600 to-blue-700 rounded-xl flex items-center justify-center text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
-              <GraduationCap className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xl font-black text-slate-900 tracking-tight font-sans">
-                  School<span className="text-blue-600">Shuffle</span>
-                </span>
-                <span className="text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200/80 px-1.5 py-0.5 rounded uppercase tracking-wider">
-                  ERP
-                </span>
-              </div>
-              <p className="text-[10px] font-bold text-slate-400 tracking-wide uppercase">Smart School Management Platform</p>
-            </div>
+
+      <motion.header
+        className={`sticky top-0 z-50 transition-all duration-300 ${
+          scrolled
+            ? 'bg-white/[0.10] backdrop-blur-xl border-b border-white/[0.16] shadow-lg shadow-indigo-950/20'
+            : 'bg-white/[0.10] backdrop-blur-xl border-b border-white/[0.16] shadow-lg shadow-indigo-950/20'
+        }`}
+        style={{
+          transition: 'background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease',
+        }}
+      >
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 h-[62px] flex items-center justify-between">
+
+          {/* Logo */}
+          <Link to="/" className="flex items-center gap-2.5 group shrink-0">
+            <img
+              src="/logo.png"
+              alt="SchoolShuffle"
+              className="w-8 h-8 rounded-lg object-contain group-hover:opacity-90 transition-opacity"
+            />
+            <span className="text-[15px] font-bold text-white tracking-tight">SchoolShuffle</span>
           </Link>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center space-x-1">
+          {/* Desktop Nav */}
+          <nav className="hidden lg:flex items-center gap-0.5">
             {navItems.map((item) => (
               <NavLink
                 key={item.path}
                 to={item.path}
                 className={({ isActive }) =>
-                  `px-3.5 py-2 text-xs font-bold rounded-xl transition-all ${
-                    isActive
-                      ? 'bg-blue-50 text-blue-700 font-extrabold shadow-2xs border border-blue-100'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                  `px-3.5 py-2 text-[13px] font-medium rounded-md transition-colors duration-150 ${
+                    isActive ? 'text-white' : 'text-gray-400 hover:text-white'
                   }`
                 }
               >
@@ -87,210 +84,190 @@ export default function WebsiteLayout() {
             ))}
           </nav>
 
-          {/* CTA Actions */}
-          <div className="hidden sm:flex items-center space-x-3">
+          {/* CTAs */}
+          <div className="hidden sm:flex items-center gap-2.5">
             <Link
               to="/contact"
-              className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-blue-700 hover:bg-slate-100/80 rounded-xl transition-all border border-transparent hover:border-slate-200"
+              className="px-3.5 py-2 text-[13px] font-medium text-gray-400 hover:text-white transition-colors duration-150"
             >
               Book Demo
             </Link>
             <button
               onClick={() => navigate('/login')}
-              className="px-4.5 py-2 text-xs font-extrabold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-xl shadow-md shadow-blue-600/20 hover:shadow-blue-600/30 transition-all flex items-center gap-2 cursor-pointer"
+              className="px-4 py-2 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors duration-150 flex items-center gap-1.5 cursor-pointer"
             >
-              <Zap className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
-              Launch App
+              Sign In
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Mobile Menu Button */}
-          <div className="flex lg:hidden items-center space-x-2">
+          {/* Mobile toggle */}
+          <div className="flex lg:hidden items-center gap-2">
             <button
               onClick={() => navigate('/login')}
-              className="px-3 py-1.5 text-xs font-extrabold text-white bg-blue-600 rounded-lg shadow-xs flex items-center gap-1 cursor-pointer sm:hidden"
+              className="px-3 py-1.5 text-[12px] font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-md sm:hidden cursor-pointer transition-colors"
             >
-              App
+              Sign In
             </button>
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              className="p-2 text-gray-400 hover:text-white rounded-lg transition-colors cursor-pointer"
               aria-label="Toggle navigation menu"
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              <AnimatePresence mode="wait" initial={false}>
+                {mobileMenuOpen ? (
+                  <motion.span key="close" initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: 90, opacity: 0 }} transition={{ duration: 0.12 }}>
+                    <X className="w-5 h-5" />
+                  </motion.span>
+                ) : (
+                  <motion.span key="menu" initial={{ rotate: 90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: -90, opacity: 0 }} transition={{ duration: 0.12 }}>
+                    <Menu className="w-5 h-5" />
+                  </motion.span>
+                )}
+              </AnimatePresence>
             </button>
           </div>
         </div>
 
-        {/* Mobile Navigation Drawer */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden bg-white border-b border-slate-200 px-4 pt-3 pb-6 space-y-2 shadow-lg animate-in slide-in-from-top-2 duration-150">
-            {navItems.map((item) => (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                onClick={() => setMobileMenuOpen(false)}
-                className={({ isActive }) =>
-                  `block px-4 py-2.5 text-xs font-bold rounded-xl transition-all ${
-                    isActive
-                      ? 'bg-blue-50 text-blue-700 font-extrabold border border-blue-100'
-                      : 'text-slate-600 hover:bg-slate-50'
-                  }`
-                }
-              >
-                {item.name}
-              </NavLink>
-            ))}
-            <div className="pt-3 border-t border-slate-100 flex flex-col gap-2">
-              <Link
-                to="/contact"
-                onClick={() => setMobileMenuOpen(false)}
-                className="w-full text-center py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl"
-              >
-                Book a Demo
-              </Link>
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigate('/login');
-                }}
-                className="w-full py-2.5 text-xs font-extrabold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs flex items-center justify-center gap-2"
-              >
-                <Zap className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
-                Launch App Dashboard
-              </button>
-            </div>
-          </div>
-        )}
-      </header>
-
-      {/* Main Page View Content */}
-      <main className="flex-1">
-        <Outlet />
-      </main>
-
-      {/* Website Footer */}
-      <footer className="bg-slate-950 text-slate-300 pt-16 pb-12 border-t border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 lg:gap-12">
-            
-            {/* Brand Column */}
-            <div className="lg:col-span-2 space-y-4">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-md shadow-blue-500/20">
-                  <GraduationCap className="w-6 h-6" />
-                </div>
-                <div>
-                  <span className="text-xl font-black text-white tracking-tight">
-                    School<span className="text-blue-400">Shuffle</span>
-                  </span>
-                  <p className="text-[10px] font-bold text-slate-400 tracking-wide uppercase">Smart School Management Platform</p>
-                </div>
-              </div>
-
-              <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
-                SchoolShuffle automates teacher absence tracking, substitute allocation, timetabling, and daily academic operations for K-12 institutions worldwide.
-              </p>
-
-              <div className="flex items-center space-x-3 pt-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-bold text-emerald-400">
-                  <ShieldCheck className="w-3 h-3" /> FERPA & COPPA Compliant
-                </span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-bold text-blue-400">
-                  <CheckCircle2 className="w-3 h-3" /> 99.9% SLA Uptime
-                </span>
-              </div>
-            </div>
-
-            {/* Quick Links */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-black text-white uppercase tracking-wider font-mono">Platform</h4>
-              <ul className="space-y-2 text-xs font-medium">
-                <li>
-                  <Link to="/features" className="hover:text-blue-400 transition-colors">Substitute Allocation</Link>
-                </li>
-                <li>
-                  <Link to="/features" className="hover:text-blue-400 transition-colors">Absence Tracking</Link>
-                </li>
-                <li>
-                  <Link to="/features" className="hover:text-blue-400 transition-colors">Timetable Optimizer</Link>
-                </li>
-                <li>
-                  <Link to="/features" className="hover:text-blue-400 transition-colors">Class Range Mapping</Link>
-                </li>
-                <li>
-                  <Link to="/pricing" className="hover:text-blue-400 transition-colors">Pricing & Plans</Link>
-                </li>
-              </ul>
-            </div>
-
-            {/* Company & Legal */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-black text-white uppercase tracking-wider font-mono">Company</h4>
-              <ul className="space-y-2 text-xs font-medium">
-                <li>
-                  <Link to="/about" className="hover:text-blue-400 transition-colors">About Us</Link>
-                </li>
-                <li>
-                  <Link to="/contact" className="hover:text-blue-400 transition-colors">Contact & Demo</Link>
-                </li>
-                <li>
-                  <Link to="/privacy" className="hover:text-blue-400 transition-colors">Privacy Policy</Link>
-                </li>
-                <li>
-                  <Link to="/terms" className="hover:text-blue-400 transition-colors">Terms & Conditions</Link>
-                </li>
-                <li>
-                  <button onClick={() => navigate('/login')} className="hover:text-blue-400 text-left transition-colors cursor-pointer">
-                    App Login Portal
+        {/* Mobile Drawer */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="lg:hidden bg-[#030a1e]/95 backdrop-blur-xl border-b border-white/10 overflow-hidden"
+            >
+              <div className="px-5 py-4 space-y-0.5">
+                {navItems.map((item) => (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `block px-4 py-2.5 text-[13px] font-medium rounded-lg transition-colors ${
+                        isActive ? 'text-white bg-white/5' : 'text-gray-400 hover:text-white'
+                      }`
+                    }
+                  >
+                    {item.name}
+                  </NavLink>
+                ))}
+                <div className="pt-3 border-t border-white/10 flex flex-col gap-2 mt-2">
+                  <Link
+                    to="/contact"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full text-center py-2.5 text-[13px] font-medium text-gray-300 border border-white/10 rounded-lg hover:bg-white/5 transition-colors"
+                  >
+                    Book a Demo
+                  </Link>
+                  <button
+                    onClick={() => { setMobileMenuOpen(false); navigate('/login'); }}
+                    className="w-full py-2.5 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    Sign In <ArrowRight className="w-3.5 h-3.5" />
                   </button>
-                </li>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.header>
+
+      {/* ── PAGE CONTENT ─────────────────────────────────────── */}
+      <AnimatePresence mode="wait">
+        <motion.main
+          key={location.pathname}
+          className="relative z-10 flex-1"
+        >
+          <Outlet />
+        </motion.main>
+      </AnimatePresence>
+
+      {/* ── FOOTER ──────────────────────────────────────────── */}
+      <footer className="relative bg-[#020818] text-gray-400 pt-16 pb-10 border-t border-white/[0.07] z-10">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10">
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 lg:gap-12 mb-14">
+
+            {/* Brand */}
+            <div className="lg:col-span-2 space-y-5">
+              <div className="flex items-center gap-2.5">
+                <img src="/logo.png" alt="SchoolShuffle" className="w-8 h-8 rounded-lg object-contain" />
+                <span className="text-[15px] font-bold text-white tracking-tight">SchoolShuffle</span>
+              </div>
+              <p className="text-[13px] text-gray-500 leading-relaxed max-w-xs">
+                AI-powered school operations platform. Automates substitute allocation, timetabling, and absence management for K-12 institutions.
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.07] text-[11px] font-medium text-gray-400">
+                  <ShieldCheck className="w-3 h-3 text-emerald-500" /> FERPA & COPPA
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.07] text-[11px] font-medium text-gray-400">
+                  <CheckCircle2 className="w-3 h-3 text-indigo-400" /> 99.9% Uptime SLA
+                </span>
+              </div>
+            </div>
+
+            {/* Platform */}
+            <div className="space-y-4">
+              <h4 className="text-[11px] font-semibold text-white/50 uppercase tracking-widest">Platform</h4>
+              <ul className="space-y-2.5 text-[13px]">
+                {['Substitute Allocation', 'Absence Tracking', 'Timetable Optimizer', 'Class Range Mapping', 'Pricing & Plans'].map(l => (
+                  <li key={l}><Link to="/features" className="text-gray-500 hover:text-white transition-colors duration-150">{l}</Link></li>
+                ))}
               </ul>
             </div>
 
-            {/* Contact Info */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-black text-white uppercase tracking-wider font-mono">Get in Touch</h4>
-              <ul className="space-y-2.5 text-xs text-slate-400 font-medium">
+            {/* Company */}
+            <div className="space-y-4">
+              <h4 className="text-[11px] font-semibold text-white/50 uppercase tracking-widest">Company</h4>
+              <ul className="space-y-2.5 text-[13px]">
+                <li><Link to="/about" className="text-gray-500 hover:text-white transition-colors duration-150">About Us</Link></li>
+                <li><Link to="/contact" className="text-gray-500 hover:text-white transition-colors duration-150">Contact & Demo</Link></li>
+                <li><Link to="/privacy" className="text-gray-500 hover:text-white transition-colors duration-150">Privacy Policy</Link></li>
+                <li><Link to="/terms" className="text-gray-500 hover:text-white transition-colors duration-150">Terms & Conditions</Link></li>
+                <li><button onClick={() => navigate('/login')} className="text-gray-500 hover:text-white transition-colors duration-150 cursor-pointer text-left text-[13px]">App Login</button></li>
+              </ul>
+            </div>
+
+            {/* Contact */}
+            <div className="space-y-4">
+              <h4 className="text-[11px] font-semibold text-white/50 uppercase tracking-widest">Contact</h4>
+              <ul className="space-y-3 text-[13px]">
                 <li className="flex items-center gap-2">
-                  <Mail className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                  <a href="mailto:support@schoolshuffle.com" className="hover:text-white transition-colors">
-                    support@schoolshuffle.com
-                  </a>
+                  <Mail className="w-3.5 h-3.5 text-gray-600 shrink-0" />
+                  <a href="mailto:support@schoolshuffle.com" className="text-gray-500 hover:text-white transition-colors duration-150">support@schoolshuffle.com</a>
                 </li>
                 <li className="flex items-center gap-2">
-                  <Phone className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                  <a href="tel:+917439669046" className="hover:text-white transition-colors">
-                    +91 7439669046
-                  </a>
+                  <Phone className="w-3.5 h-3.5 text-gray-600 shrink-0" />
+                  <a href="tel:+917439669046" className="text-gray-500 hover:text-white transition-colors duration-150">+91 74396 69046</a>
                 </li>
                 <li className="flex items-start gap-2">
-                  <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
-                  <span>Garulia main road, Kolkata, West Bengal 743133, India</span>
+                  <MapPin className="w-3.5 h-3.5 text-gray-600 shrink-0 mt-0.5" />
+                  <span className="text-gray-500">Kolkata, West Bengal, India</span>
                 </li>
-                <li className="flex items-center gap-2 pt-1 text-[11px] text-slate-500 font-mono">
-                  <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                  Mon - Sat: 9:00 AM - 7:00 PM IST
+                <li className="flex items-center gap-2 text-[12px] text-gray-600">
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  Mon–Sat, 9 AM – 7 PM IST
                 </li>
               </ul>
             </div>
-
           </div>
 
-          {/* Bottom Copyright & Security */}
-          <div className="pt-8 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 font-medium">
-            <p>© {new Date().getFullYear()} SchoolShuffle Inc. All rights reserved. schoolshuffle.com</p>
-            <div className="flex items-center space-x-6 text-[11px]">
-              <Link to="/privacy" className="hover:text-slate-300 transition-colors">Privacy Policy</Link>
-              <Link to="/terms" className="hover:text-slate-300 transition-colors">Terms of Service</Link>
-              <Link to="/contact" className="hover:text-slate-300 transition-colors">Support Desk</Link>
+          {/* Bottom bar */}
+          <div className="pt-6 border-t border-white/[0.06] flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px] text-gray-600">
+            <p>&copy; {new Date().getFullYear()} SchoolShuffle. All rights reserved.</p>
+            <div className="flex items-center gap-5">
+              <Link to="/privacy" className="hover:text-gray-400 transition-colors">Privacy</Link>
+              <Link to="/terms" className="hover:text-gray-400 transition-colors">Terms</Link>
+              <Link to="/contact" className="hover:text-gray-400 transition-colors">Support</Link>
             </div>
           </div>
 
         </div>
       </footer>
-
     </div>
   );
 }

@@ -81,7 +81,12 @@ export default function TeacherListView({
   // Open Add Form
   const handleOpenAdd = () => {
     setFormMode('add');
-    const nextSeq = teachers.length + 1;
+    const existingNums = teachers.map(t => {
+      const match = t.id.match(/T(\d+)$/);
+      return match ? parseInt(match[1], 10) : 0;
+    });
+    const maxNum = existingNums.length > 0 ? Math.max(...existingNums) : 0;
+    const nextSeq = maxNum + 1;
     setId(`SCH001-T${String(nextSeq).padStart(3, '0')}`);
     setName('');
     setDesignation('Senior Teacher');
@@ -113,9 +118,25 @@ export default function TeacherListView({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const subjects = subjectsString.split(',').map(s => s.trim()).filter(Boolean);
+    const subjects = subjectsString.trim().split(',').map(s => s.trim()).filter(Boolean);
 
     if (formMode === 'add') {
+      const duplicateId = teachers.find(t => t.id === id);
+      if (duplicateId) {
+        alert('A teacher with this Employee ID already exists.');
+        return;
+      }
+      const duplicateEmail = teachers.find(t => t.email.toLowerCase() === email.toLowerCase());
+      if (duplicateEmail) {
+        alert('A teacher with this email already exists.');
+        return;
+      }
+      const duplicateName = teachers.find(t => t.name.toLowerCase() === name.toLowerCase());
+      if (duplicateName) {
+        alert('A teacher with this name already exists.');
+        return;
+      }
+
       const newTeacher: Teacher = {
         id,
         name,
@@ -183,6 +204,8 @@ export default function TeacherListView({
     document.body.removeChild(link);
   };
 
+  const escapeHtml = (str: string) => str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
   // Export Excel
   const handleExportExcel = () => {
     let tableHTML = `<table border="1"><thead><tr>
@@ -190,15 +213,15 @@ export default function TeacherListView({
     </tr></thead><tbody>`;
     filteredTeachers.forEach(t => {
       tableHTML += `<tr>
-        <td>${t.id}</td>
-        <td>${t.name}</td>
-        <td>${t.designation || 'Teacher'}</td>
-        <td>${t.department}</td>
-        <td>${t.section}</td>
-        <td>${t.mobile}</td>
-        <td>${t.email}</td>
-        <td>${t.subjects.join(', ')}</td>
-        <td>${t.status}</td>
+        <td>${escapeHtml(t.id)}</td>
+        <td>${escapeHtml(t.name)}</td>
+        <td>${escapeHtml(t.designation || 'Teacher')}</td>
+        <td>${escapeHtml(t.department)}</td>
+        <td>${escapeHtml(t.section)}</td>
+        <td>${escapeHtml(t.mobile)}</td>
+        <td>${escapeHtml(t.email)}</td>
+        <td>${escapeHtml(t.subjects.join(', '))}</td>
+        <td>${escapeHtml(t.status)}</td>
         <td>${t.attendanceRate}%</td>
       </tr>`;
     });
@@ -256,14 +279,14 @@ export default function TeacherListView({
           <tbody>
             ${filteredTeachers.map(t => `
               <tr>
-                <td><strong>${t.id}</strong></td>
-                <td>${t.name}</td>
-                <td>${t.designation || 'Teacher'}</td>
-                <td>${t.department}</td>
-                <td>${t.section}</td>
-                <td>${t.subjects.join(', ')}</td>
-                <td>${t.mobile} <br/> <small style="color:#64748b">${t.email}</small></td>
-                <td><span class="badge ${t.status === 'Present' ? 'present' : 'absent'}">${t.status}</span></td>
+                <td><strong>${escapeHtml(t.id)}</strong></td>
+                <td>${escapeHtml(t.name)}</td>
+                <td>${escapeHtml(t.designation || 'Teacher')}</td>
+                <td>${escapeHtml(t.department)}</td>
+                <td>${escapeHtml(t.section)}</td>
+                <td>${escapeHtml(t.subjects.join(', '))}</td>
+                <td>${escapeHtml(t.mobile)} <br/> <small style="color:#64748b">${escapeHtml(t.email)}</small></td>
+                <td><span class="badge ${t.status === 'Present' ? 'present' : 'absent'}">${escapeHtml(t.status)}</span></td>
               </tr>
             `).join('')}
           </tbody>

@@ -3,7 +3,10 @@ import type { User } from 'firebase/auth';
 import {
   doc,
   serverTimestamp,
-  setDoc
+  setDoc,
+  deleteDoc,
+  getDocs,
+  collection
 } from 'firebase/firestore';
 
 import { db } from '../lib/firebase';
@@ -20,7 +23,6 @@ export async function registerTeacherNotifications(
   profile: TeacherNotificationProfile
 ): Promise<string | null> {
   if (!db) {
-    console.error('Firestore has not been initialized.');
     return null;
   }
 
@@ -29,13 +31,21 @@ export async function registerTeacherNotifications(
      * This function requests permission and generates/retrieves
      * the FCM token using your existing firebaseMessaging.ts file.
      */
+    if (typeof Notification !== 'undefined') {
+      if (Notification.permission === 'denied') {
+        return null;
+      }
+      if (Notification.permission === 'default') {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+          return null;
+        }
+      }
+    }
+
     const token = await requestNotificationPermission();
 
     if (!token) {
-      console.warn(
-        'Notification permission was denied or no FCM token was generated.'
-      );
-
       return null;
     }
 
@@ -64,6 +74,19 @@ export async function registerTeacherNotifications(
       deviceId
     );
 
+    // Clean up old device documents for this teacher
+    try {
+      const devicesCollectionRef = collection(db, 'users', firebaseUser.uid, 'devices');
+      const existingDevices = await getDocs(devicesCollectionRef);
+      for (const deviceDoc of existingDevices.docs) {
+        if (deviceDoc.id !== deviceId) {
+          await deleteDoc(deviceDoc.ref);
+        }
+      }
+    } catch (cleanupError) {
+      if (import.meta.env.DEV) console.warn('Could not clean up old device documents:', cleanupError);
+    }
+
     await setDoc(
       deviceReference,
       {
@@ -82,14 +105,9 @@ export async function registerTeacherNotifications(
       }
     );
 
-    console.log(
-      'Teacher notification token saved successfully:',
-      firebaseUser.uid
-    );
-
     return token;
   } catch (error) {
-    console.error(
+    if (import.meta.env.DEV) console.error(
       'Failed to register teacher notification token:',
       error
     );

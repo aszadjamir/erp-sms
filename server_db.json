@@ -216,6 +216,24 @@
       "role": "School Admin",
       "schoolId": "SHABNAM",
       "createdAt": "2026-07-31T14:33:02.843Z"
+    },
+    {
+      "uid": "google_uid_1651",
+      "email": "google_uid_1651@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "SCH_OAKRIDGE",
+      "createdAt": "2026-09-12T10:56:57.374Z"
+    },
+    {
+      "uid": "uid_624302",
+      "email": "uid_624302@example.com",
+      "passwordHash": "",
+      "name": "Institution Member",
+      "role": "School Admin",
+      "schoolId": "HARSHIT88",
+      "createdAt": "2026-09-12T11:16:50.286Z"
     }
   ]
 }

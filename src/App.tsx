@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { 
   Teacher, 
@@ -21,14 +21,7 @@ import {
   TimetableEntry
 } from './types';
 import { DEFAULT_SECTION_MAPPING } from './utils/sectionDetector';
-import { 
-  INITIAL_TEACHERS, 
-  INITIAL_LEAVES, 
-  INITIAL_PROXIES, 
-  INITIAL_NOTIFICATIONS, 
-  INITIAL_RULES,
-  INITIAL_SESSIONS
-} from './data/mockData';
+import { INITIAL_RULES } from './data/mockData';
 
 // Subcomponents
 import DashboardView from './components/DashboardView';
@@ -50,10 +43,12 @@ import { UnlockPremiumModal } from './components/UnlockPremiumModal';
 import WebsiteLayout from './components/WebsiteLayout';
 
 // Marketing Pages
+import Landing from './pages/Landing';
 import About from './pages/About';
 import Features from './pages/Features';
 import Pricing from './pages/Pricing';
 import Contact from './pages/Contact';
+import Team from './pages/Team';
 import Privacy from './pages/Privacy';
 import Terms from './pages/Terms';
 
@@ -81,7 +76,6 @@ import {
   Lock, 
   ShieldCheck,
   Menu,
-  GraduationCap,
   Activity,
   LogOut,
   Sparkles,
@@ -123,10 +117,10 @@ export default function App() {
   const fullSchoolInfo: SchoolInfo | null = useMemo(() => {
   if (!schoolInfo && !currentUser?.schoolId) return null;
   return {
-    schoolId: (schoolInfo as any)?.schoolId || (schoolInfo as any)?.id || currentUser?.schoolId || 'SCH001',
-    name: schoolInfo?.name || 'School Shuffle ERP',
-    schoolCode: schoolInfo?.schoolCode || 'SCH001',
-    address: schoolInfo?.address || 'Main Campus',
+    schoolId: (schoolInfo as any)?.schoolId || (schoolInfo as any)?.id || currentUser?.schoolId || '',
+    name: schoolInfo?.name || 'School',
+    schoolCode: schoolInfo?.schoolCode || '',
+    address: schoolInfo?.address || '',
     createdAt: (schoolInfo as any)?.createdAt || new Date().toISOString(),
     plan: (subscriptionStatus === 'active' ? 'Premium' : 'Free') as any,
     trialActive: subscriptionStatus === 'active_trial',
@@ -148,6 +142,7 @@ export default function App() {
   const guardUser = useMemo(() => {
     return {
       isLoggedIn: !!currentUser,
+      hasSchoolId: !!currentUser?.schoolId,
       hasActivatedTrial: hasActivatedTrial,
       trialStartDate: trialStartDate,
       isPremiumPaid: subscriptionStatus === 'active'
@@ -167,6 +162,13 @@ export default function App() {
     return local ? JSON.parse(local) : DEFAULT_SECTION_MAPPING;
   });
 
+  useEffect(() => {
+    localStorage.setItem('school_sub_section_mappings', JSON.stringify(sectionMappings));
+  }, [sectionMappings]);
+
+  const teachersRef = useRef<Teacher[]>(teachers);
+  useEffect(() => { teachersRef.current = teachers; }, [teachers]);
+
   // --- SYSTEM PREFERENCE STATE ---
   const [activeRole, setActiveRole] = useState<'Admin' | 'Teacher'>('Admin');
   const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(false);
@@ -175,8 +177,12 @@ export default function App() {
   const [selectedSection, setSelectedSection] = useState<'All' | Section>('All');
   
   // Date & Day simulation
-  const [dateString, setDateString] = useState('2026-07-17'); 
-  const [dayOfWeek, setDayOfWeek] = useState<'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'>('Friday');
+  const [dateString, setDateString] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [dayOfWeek, setDayOfWeek] = useState<'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'>(() => {
+    const days: ('Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday')[] = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const d = days[new Date().getDay()];
+    return d === 'Sunday' ? 'Monday' : d;
+  });
 
   // Real-time operations and digital clock state
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
@@ -192,16 +198,17 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Auto-activate billing tab when redirected from Stripe
+  // Auto-activate billing tab when redirected from Stripe (only for admin roles)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('session') || window.location.pathname.includes('/billing')) {
+    if ((params.get('session') || window.location.pathname.includes('/billing')) && (currentUser?.role === 'Administrator' || currentUser?.role === 'School Admin')) {
       setActiveTab('billing');
     }
   }, []);
 
   // Sync simulated weekday when dateString changes
   const handleDateChange = (newDateVal: string) => {
+    if (!newDateVal || isNaN(new Date(newDateVal).getTime())) return;
     setDateString(newDateVal);
     const dateObj = new Date(newDateVal);
     const dayIndex = dateObj.getDay();
@@ -260,10 +267,7 @@ export default function App() {
       }
 
       // 3. Fallback/Default simulated projections for empty dates (so there's data to test with on any date!)
-      // By default: EMP109 is absent, EMP101 has some sessions
-      if (t.id === 'EMP109') {
-        return { ...t, status: 'Absent' as const };
-      }
+      // Default: all teachers present
       return { ...t, status: 'Present' as const };
     });
   }, [teachers, leaves, sessionAttendance, dateString]);
@@ -286,17 +290,22 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = subscribeToAuthChanges((authVerifiedUser) => {
       if (authVerifiedUser) {
-        console.log(`[Auth Log] Auth state changed | Verified UID: ${authVerifiedUser.uid} | Email: ${authVerifiedUser.email} | School ID: ${authVerifiedUser.schoolId}`);
+        if (import.meta.env.DEV) console.log(`[Auth Log] Auth state changed | Verified UID: ${authVerifiedUser.uid} | Email: ${authVerifiedUser.email} | School ID: ${authVerifiedUser.schoolId}`);
         setCurrentUser(authVerifiedUser);
+      } else {
+        // Auth signed out — clear user state
+        setCurrentUser(null);
       }
     });
-    return () => unsubscribe();
+  return () => {
+    unsubscribe();
+  };
   }, []);
 
   // --- RECONCILE LOGGED USER SESSION & REAL-TIME SYNC ---
   useEffect(() => {
     if (currentUser) {
-      console.log(`[Auth Log] Logged in active user | UID: ${currentUser.uid} | Email: ${currentUser.email} | School ID: ${currentUser.schoolId}`);
+      if (import.meta.env.DEV) console.log(`[Auth Log] Logged in active user | UID: ${currentUser.uid} | Email: ${currentUser.email} | School ID: ${currentUser.schoolId}`);
       localStorage.setItem('school_logged_user', JSON.stringify(currentUser));
       
       // Auto routing based on user roles
@@ -318,10 +327,12 @@ if (currentUser.schoolId) {
 }
 
       // Fetch Billing/Subscription details
+      const billingController = new AbortController();
       fetch('/api/billing/status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.uid, schoolId: currentUser.schoolId })
+        body: JSON.stringify({ userId: currentUser.uid, schoolId: currentUser.schoolId }),
+        signal: billingController.signal
       })
       .then(res => res.json())
       .then(data => {
@@ -338,7 +349,9 @@ if (currentUser.schoolId) {
           }
         }
       })
-      .catch(err => console.warn("Failed to fetch initial billing status in App:", err));
+      .catch(err => {
+        if (err.name !== 'AbortError' && import.meta.env.DEV) console.warn('Billing status fetch error:', err);
+      });
 
       // Launch Real-Time Multi-Tenant Database Listener only after school creation
 if (currentUser.schoolId) {
@@ -352,8 +365,12 @@ if (currentUser.schoolId) {
     setRules(state.rules || INITIAL_RULES);
   });
 
-  return () => unsubscribe();
+  return () => {
+    unsubscribe();
+    billingController.abort();
+  };
 }
+return () => billingController.abort();
     } else {
       localStorage.removeItem('school_logged_user');
       setSchoolInfo(null);
@@ -363,11 +380,12 @@ if (currentUser.schoolId) {
       setLeaves([]);
       setProxies([]);
       setNotifications([]);
+      setRules(INITIAL_RULES);
     }
   }, [currentUser?.uid, currentUser?.schoolId, currentUser?.role]);
 
   const handleLogout = async () => {
-    console.log(`[Auth Log] Logging out active session | UID: ${currentUser?.uid} | School ID: ${currentUser?.schoolId}`);
+    if (import.meta.env.DEV) console.log(`[Auth Log] Logging out active session | UID: ${currentUser?.uid} | School ID: ${currentUser?.schoolId}`);
     await logoutUser();
     localStorage.removeItem('school_logged_user');
     setCurrentUser(null);
@@ -404,7 +422,7 @@ if (currentUser.schoolId) {
         razorpay_signature: 'trial_signature_hash',
         trial_start: nowStr
       })
-    }).catch(err => console.warn("Background trial start sync warning:", err));
+    }).catch(err => { if (import.meta.env.DEV) console.warn("Background trial start sync warning:", err); });
   };
 
   const handleSelectPayment = async () => {
@@ -448,7 +466,7 @@ if (currentUser.schoolId) {
       currency = data.currency || 'INR';
 
     } catch (err: any) {
-      console.error('Backend order creation failed:', err);
+      if (import.meta.env.DEV) console.error('Backend order creation failed:', err);
       alert('Network error connecting to payment gateway service.');
       return;
     }
@@ -506,7 +524,7 @@ if (currentUser.schoolId) {
             alert(`Payment Verification Failed: ${verifyData.error || 'Invalid signature'}`);
           }
         } catch (err: any) {
-          console.error('Error verifying payment:', err);
+          if (import.meta.env.DEV) console.error('Error verifying payment:', err);
           alert('Network error verifying payment signature.');
         }
       },
@@ -524,7 +542,7 @@ if (currentUser.schoolId) {
       const razorpayObj = new (window as any).Razorpay(options);
       razorpayObj.open();
     } catch (err) {
-      console.error('Error opening Razorpay checkout in SubscriptionGuard:', err);
+      if (import.meta.env.DEV) console.error('Error opening Razorpay checkout in SubscriptionGuard:', err);
       alert('Failed to launch Razorpay checkout modal.');
     }
   };
@@ -534,7 +552,7 @@ if (currentUser.schoolId) {
     if (!currentUser) return;
     const mapped = {
       ...newTeacher,
-      sessions: newTeacher.sessions || (newTeacher.id === 'EMP101' ? ['SES001', 'SES002'] : (newTeacher.section === 'Secondary' ? ['SES002'] : ['SES001']))
+      sessions: newTeacher.sessions || (newTeacher.section === 'Secondary' ? ['SES002'] : ['SES001'])
     };
     await saveSchoolData(currentUser.schoolId, 'teachers', newTeacher.id, mapped);
   };
@@ -544,7 +562,7 @@ if (currentUser.schoolId) {
     for (const t of newTeachers) {
       const mapped = {
         ...t,
-        sessions: t.sessions || (t.id === 'EMP101' ? ['SES001', 'SES002'] : (t.section === 'Secondary' ? ['SES002'] : ['SES001']))
+        sessions: t.sessions || (t.section === 'Secondary' ? ['SES002'] : ['SES001'])
       };
       await saveSchoolData(currentUser.schoolId, 'teachers', t.id, mapped);
     }
@@ -590,7 +608,7 @@ if (currentUser.schoolId) {
     }
 
     // Re-calculate and update teachers load stats
-    for (const t of teachers) {
+    for (const t of teachersRef.current) {
       const addedCovers = newProxies.filter(p => p.proxyTeacherId === t.id).length;
       const addedAbsences = newProxies.filter(p => p.absentTeacherId === t.id).length;
       if (addedCovers > 0 || addedAbsences > 0) {
@@ -611,7 +629,7 @@ if (currentUser.schoolId) {
     await saveSchoolData(currentUser.schoolId, 'proxies', proxyId, { ...pr, status });
 
     if (status === 'Accepted') {
-      const t = teachers.find(item => item.id === pr.proxyTeacherId);
+      const t = teachersRef.current.find(item => item.id === pr.proxyTeacherId);
       if (t) {
         await saveSchoolData(currentUser.schoolId, 'teachers', t.id, {
           ...t,
@@ -624,7 +642,7 @@ if (currentUser.schoolId) {
 
   const handleSendAdminNotification = async (title: string, message: string, channels: ('App' | 'SMS' | 'WhatsApp' | 'Email')[]) => {
     if (!currentUser) return;
-    const id = `NT${Math.floor(104 + Math.random() * 900)}`;
+    const id = `NT${Date.now()}`;
     const newNotif: AppNotification = {
       id,
       userId: 'admin',
@@ -790,10 +808,9 @@ if (currentUser.schoolId) {
 
   const handleResetDatabase = async () => {
     if (!currentUser) return;
-    if (window.confirm('Are you sure you want to restore default demo school database? Your custom edits will be cleared.')) {
+    if (window.confirm('Are you sure you want to restore default school database? Your custom edits will be cleared.')) {
       await resetSchoolDatabase(currentUser.schoolId);
-      setDateString('2026-07-17');
-      setDayOfWeek('Friday');
+      handleDateChange(new Date().toISOString().split('T')[0]);
       setActiveTab('dashboard');
     }
   };
@@ -837,35 +854,47 @@ if (currentUser.schoolId) {
   // --- PUBLIC MARKETING WEBSITE ROUTE RENDER ---
 const location = useLocation();
 
-const isMarketingRoute = ['/', '/about', '/features', '/pricing', '/contact', '/privacy', '/terms'].includes(location.pathname)
+const isMarketingRoute = ['/', '/about', '/features', '/pricing', '/contact', '/privacy', '/terms', '/team'].includes(location.pathname)
 
 if (isMarketingRoute) {
-  return (
-    <Routes>
-      <Route element={<WebsiteLayout />}>
-        <Route path="/" element={<About />} /> {/* Your public home/about page */}
-        <Route path="/about" element={<About />} />
-        <Route path="/features" element={<Features />} />
-        <Route path="/pricing" element={<Pricing />} />
-        <Route path="/contact" element={<Contact />} />
-        <Route path="/privacy" element={<Privacy />} />
-        <Route path="/terms" element={<Terms />} />
-      </Route>
-    </Routes>
-  );
+  if (currentUser) {
+    // Logged-in user hitting marketing page — show app instead
+    // Fall through to the normal app render below
+} else {
+    return (
+      <Routes>
+        <Route element={<WebsiteLayout />}>
+          <Route path="/" element={<Landing />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/features" element={<Features />} />
+          <Route path="/pricing" element={<Pricing />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/team" element={<Team />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
+        </Route>
+      </Routes>
+    );
+  }
 }
 
   // --- UNAUTHORIZED / LOGIN SCREEN RENDER ---
-  if (!currentUser || (currentUser.role === 'School Admin' && !currentUser.schoolId)) {
+  if (!currentUser || ((currentUser.role === 'School Admin' || currentUser.role === 'Administrator') && !currentUser.schoolId)) {
     return <LoginScreen currentUser={currentUser} onLoginSuccess={(user) => setCurrentUser(user)} />;
   }
 
   // If a Teacher is logged in, wait for teachers array to sync first so we can check onboarding state
   if (currentUser.role === 'Teacher' && teachers.length === 0) {
     return (
-      <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 font-sans">
-        <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-        <p className="mt-4 text-xs font-black uppercase tracking-widest text-slate-400 animate-pulse">Syncing School Registry...</p>
+      <div className="min-h-screen bg-gray-950 text-white flex flex-col items-center justify-center p-6 font-sans">
+        {/* Smooth animated logo */}
+        <div className="relative mb-6">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600/30 to-violet-600/30 border border-indigo-500/20 flex items-center justify-center shadow-lg shadow-indigo-500/10">
+            <div className="w-8 h-8 border-2 border-indigo-500/30 border-t-indigo-400 rounded-full animate-spin" style={{ animationDuration: '0.9s' }}></div>
+          </div>
+          <div className="absolute -inset-3 rounded-3xl bg-indigo-500/5 animate-pulse" style={{ animationDuration: '2s' }}></div>
+        </div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500 animate-pulse">Syncing School Registry</p>
       </div>
     );
   }
@@ -881,7 +910,7 @@ if (isMarketingRoute) {
 
   if (needsOnboarding) {
     const skeleton: Teacher = loggedInTeacher || {
-      id: currentUser.teacherId || 'SCH-EMP-001',
+      id: currentUser.teacherId || `EMP-${Date.now()}`,
       name: currentUser.name,
       department: 'General',
       mobile: currentUser.phone || '',
@@ -923,24 +952,22 @@ if (isMarketingRoute) {
         onActivateTrial={handleActivateTrial}
         onSelectPayment={handleSelectPayment}
       >
-        <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
-          <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-40 shadow-xs">
+        <div className="min-h-screen bg-[#fafbfc] flex flex-col font-sans text-gray-900 antialiased selection:bg-gray-900/10 selection:text-gray-900">
+          <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between sticky top-0 z-40">
             <div className="flex items-center space-x-3">
-              <div className="w-9 h-9 bg-slate-900 rounded-xl flex items-center justify-center text-white shrink-0">
-                <GraduationCap className="w-5.5 h-5.5" />
-              </div>
+              <img src="/logo.png" alt="SchoolShuffle" className="w-8 h-8 rounded-lg object-contain shrink-0" />
               <div>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <h1 className="text-sm font-extrabold text-slate-900 tracking-tight">{schoolInfo?.name || 'School Portal'}</h1>
+                  <h1 className="text-[13px] font-semibold text-gray-900 tracking-tight">{schoolInfo?.name || 'School Portal'}</h1>
                   {isPremium && (
-                    <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase tracking-wide border ${
+                    <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wide border ${
                       subscriptionStatus === 'active_trial'
-                        ? 'bg-blue-50 text-blue-800 border-blue-200'
-                        : 'bg-amber-100 text-amber-800 border-amber-200'
+                        ? 'bg-gray-100 text-gray-700 border-gray-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200'
                     }`}>
                       {subscriptionStatus === 'active_trial' ? (
                         <>
-                          <Clock className="w-2.5 h-2.5 text-blue-500" /> Trial
+                          <Clock className="w-2.5 h-2.5 text-gray-500" /> Trial
                         </>
                       ) : (
                         <>
@@ -950,14 +977,14 @@ if (isMarketingRoute) {
                     </span>
                   )}
                 </div>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider font-mono">CODE: {schoolInfo?.schoolCode || 'TENANT'}</p>
+                <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wider font-mono">CODE: {schoolInfo?.schoolCode || 'TENANT'}</p>
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <span className="text-xs font-semibold text-slate-600 hidden sm:inline">Logged in: <strong className="text-slate-900">{currentUser.name}</strong></span>
+              <span className="text-[12px] font-medium text-gray-600 hidden sm:inline">Logged in: <strong className="text-gray-900">{currentUser.name}</strong></span>
               <button 
                 onClick={handleLogout}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-[12px] font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" /> Sign Out
               </button>
@@ -986,23 +1013,21 @@ if (isMarketingRoute) {
       onActivateTrial={handleActivateTrial}
       onSelectPayment={handleSelectPayment}
     >
-      <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-blue-500/10 selection:text-blue-900">
+      <div className="min-h-screen bg-[#fafbfc] flex flex-col font-sans text-gray-900 antialiased selection:bg-gray-900/10 selection:text-gray-900">
       
       {/* GLOBAL HEADER BAR */}
-      <header className="bg-white border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 sticky top-0 z-40 shadow-xs">
+      <header className="bg-white border-b border-gray-200 px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 sticky top-0 z-40">
         
         {/* Brand logo & title */}
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0">
-            <GraduationCap className="w-6 h-6" />
-          </div>
+          <img src="/logo.png" alt="SchoolShuffle" className="w-9 h-9 rounded-lg object-contain shrink-0" />
           <div>
-            <h1 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
+            <h1 className="text-base font-bold text-gray-900 tracking-tight flex items-center gap-1.5">
               ERP Substitute Management System
             </h1>
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-xs font-semibold text-blue-600 flex items-center gap-1">
-                <SchoolIcon className="w-3 h-3 text-blue-500" /> {schoolInfo?.name || 'School Tenant'}
+              <p className="text-[12px] font-medium text-gray-500 flex items-center gap-1">
+                <SchoolIcon className="w-3 h-3 text-gray-400" /> {schoolInfo?.name || 'School Tenant'}
               </p>
               {schoolInfo?.schoolCode && (
                 <button
@@ -1014,34 +1039,34 @@ if (isMarketingRoute) {
                     setTimeout(() => setCodeCopied(false), 2000);
                   }}
                   title="Click to copy School Code to share with teachers"
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-blue-50 hover:border-blue-300 border border-slate-200 text-[10px] font-mono font-bold text-slate-700 transition-all cursor-pointer shadow-3xs"
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 border border-gray-200 text-[11px] font-mono font-medium text-gray-600 transition-all cursor-pointer"
                 >
-                  <Key className="w-2.5 h-2.5 text-slate-400" />
-                  <span>CODE: <strong className="text-blue-700">{schoolInfo.schoolCode}</strong></span>
+                  <Key className="w-3 h-3 text-gray-400" />
+                  <span>CODE: <strong className="text-gray-900">{schoolInfo.schoolCode}</strong></span>
                   {codeCopied ? (
-                    <span className="text-[9px] text-emerald-600 font-extrabold flex items-center gap-0.5 ml-0.5">
-                      <Check className="w-2.5 h-2.5 text-emerald-600" /> Copied!
+                    <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-0.5 ml-0.5">
+                      <Check className="w-3 h-3 text-emerald-600" /> Copied!
                     </span>
                   ) : (
-                    <Copy className="w-2.5 h-2.5 text-slate-400 hover:text-blue-600 ml-0.5" />
+                    <Copy className="w-3 h-3 text-gray-400 hover:text-gray-600 ml-0.5" />
                   )}
                 </button>
               )}
               {isPremium && (
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-3xs animate-pulse ${
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                   subscriptionStatus === 'active_trial'
-                    ? 'bg-blue-50 text-blue-800 border-blue-200'
-                    : 'bg-amber-100 text-amber-800 border-amber-200'
+                    ? 'bg-gray-100 text-gray-700 border-gray-200'
+                    : 'bg-amber-50 text-amber-700 border-amber-200'
                 }`}>
                   {subscriptionStatus === 'active_trial' ? (
                     <>
-                      <Clock className="w-3 h-3 text-blue-500" />
-                      Trial Member
+                      <Clock className="w-3 h-3 text-gray-500" />
+                      Trial
                     </>
                   ) : (
                     <>
                       <Crown className="w-3 h-3 text-amber-500 fill-amber-500" />
-                      Premium Member
+                      Premium
                     </>
                   )}
                 </span>
@@ -1054,22 +1079,22 @@ if (isMarketingRoute) {
         <div className="flex flex-wrap items-center gap-3">
           
           {/* Simulation Time Machine Panel */}
-          <div className="flex items-center bg-slate-50 p-1.5 rounded-xl border border-slate-200 text-xs gap-1">
-            <span className="font-bold text-slate-400 uppercase tracking-wider px-2 shrink-0">Date Simulation:</span>
+          <div className="flex items-center bg-gray-50 p-1.5 rounded-lg border border-gray-200 text-[12px] gap-1">
+            <span className="font-medium text-gray-500 px-2 shrink-0">Date:</span>
             
             <button
               type="button"
               id="toggle-real-time-sync-btn"
               onClick={() => handleToggleRealTimeSync(!isRealTimeSync)}
-              className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1 ${
+              className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer flex items-center gap-1 ${
                 isRealTimeSync
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-250'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-white hover:bg-gray-100 text-gray-600 border border-gray-200'
               }`}
               title={isRealTimeSync ? "Real-time auto sync is ACTIVE" : "Click to activate real-time auto sync"}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${isRealTimeSync ? 'bg-white animate-pulse' : 'bg-slate-400'}`}></span>
-              {isRealTimeSync ? 'Real-Time Sync: ON' : 'Real-Time Sync: OFF'}
+              <span className={`w-1.5 h-1.5 rounded-full ${isRealTimeSync ? 'bg-white animate-pulse' : 'bg-gray-400'}`}></span>
+              {isRealTimeSync ? 'Live' : 'Manual'}
             </button>
 
             {!isRealTimeSync && (
@@ -1078,17 +1103,17 @@ if (isMarketingRoute) {
                 type="date"
                 value={dateString}
                 onChange={(e) => handleDateChange(e.target.value)}
-                className="bg-white border border-slate-200 rounded-md py-1 px-2 font-semibold text-slate-700 focus:outline-none max-w-[130px]"
+                className="bg-white border border-gray-200 rounded-md py-1 px-2 font-medium text-gray-700 focus:outline-none max-w-[130px] text-[12px]"
               />
             )}
 
-            <span className="font-bold text-blue-700 bg-blue-50 border border-blue-100 rounded-md px-2.5 py-1 ml-1 shrink-0 font-mono">
+            <span className="font-semibold text-gray-700 bg-gray-200 rounded-md px-2.5 py-1 ml-1 shrink-0 font-mono text-[11px]">
               {dayOfWeek.toUpperCase()}
             </span>
           </div>
 
           {/* Perspective Role Toggle (Locked if the actual logged-in user is a Teacher) */}
-          <div className="flex bg-slate-100 p-1 rounded-xl shadow-xs shrink-0 text-xs border border-slate-200">
+          <div className="flex bg-gray-100 p-1 rounded-lg shrink-0 text-[12px] border border-gray-200">
             {currentUser.role !== 'Teacher' ? (
               <>
                 <button
@@ -1097,11 +1122,12 @@ if (isMarketingRoute) {
                     setActiveRole('Admin');
                     setActiveTab('dashboard');
                   }}
-                  className={`px-3.5 py-1.5 font-bold rounded-lg transition-all flex items-center gap-1.5 ${
+                  className={`px-3.5 py-1.5 font-semibold rounded-md flex items-center gap-1.5 ${
                     activeRole === 'Admin'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-gray-900 text-white shadow-sm'
+                      : 'text-gray-600 hover:text-gray-900'
                   }`}
+                  style={{ transition: 'background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease' }}
                 >
                   <Lock className="w-3.5 h-3.5" />
                   Admin Portal
@@ -1109,19 +1135,20 @@ if (isMarketingRoute) {
                 <button
                   id="switch-role-teacher"
                   onClick={() => setActiveRole('Teacher')}
-                  className={`px-3.5 py-1.5 font-bold rounded-lg transition-all flex items-center gap-1.5 ${
+                  className={`px-3.5 py-1.5 font-semibold rounded-md flex items-center gap-1.5 ${
                     activeRole === 'Teacher'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-gray-900 text-white shadow-sm'
+                      : 'text-gray-600 hover:text-gray-900'
                   }`}
+                  style={{ transition: 'background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease' }}
                 >
-                  <GraduationCap className="w-3.5 h-3.5" />
+                  <img src="/logo.png" alt="" className="w-3.5 h-3.5 rounded" />
                   Teacher App
                 </button>
               </>
             ) : (
-              <span className="px-3.5 py-1.5 text-slate-600 font-bold flex items-center gap-1">
-                <GraduationCap className="w-3.5 h-3.5" /> Teacher Portal
+              <span className="px-3.5 py-1.5 text-gray-600 font-semibold flex items-center gap-1">
+                <img src="/logo.png" alt="" className="w-3.5 h-3.5 rounded" /> Teacher Portal
               </span>
             )}
           </div>
@@ -1134,20 +1161,20 @@ if (isMarketingRoute) {
         
         {/* SIDEBAR NAVIGATION - ADMIN PORTAL ONLY */}
         {activeRole === 'Admin' && (
-          <aside className="w-full md:w-64 bg-white border-r border-slate-200 p-5 shrink-0 flex flex-col justify-between md:min-h-[calc(100vh-73px)]">
+          <aside className="w-full md:w-60 bg-white border-r border-gray-200 p-5 shrink-0 flex flex-col justify-between md:min-h-[calc(100vh-73px)]">
             <div className="space-y-6">
               {/* Profile card of logged admin */}
-              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex flex-col gap-2 relative">
+              <div className="p-3.5 bg-gray-50 rounded-lg border border-gray-200 flex flex-col gap-2 relative">
                 <div className="flex items-center space-x-3">
-                  <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center text-blue-700 shrink-0 font-bold text-xs">
+                  <div className="w-8 h-8 bg-gray-200 rounded-lg flex items-center justify-center text-gray-700 shrink-0 font-semibold text-[11px]">
                     {adminRoleLevel.substring(0, 2).toUpperCase()}
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-800 truncate max-w-[120px]" title={currentUser.name}>{currentUser.name}</span>
+                      <span className="text-[12px] font-semibold text-gray-800 truncate max-w-[120px]" title={currentUser.name}>{currentUser.name}</span>
                       {isPremium && (
                         <span title="Premium School subscription is active" className="inline-flex items-center">
-  <Crown className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0 animate-pulse" />
+  <Crown className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0" />
 </span>
                       )}
                     </div>
@@ -1157,16 +1184,14 @@ if (isMarketingRoute) {
                         id="admin-role-select"
                         value={adminRoleLevel}
                         onChange={(e) => setAdminRoleLevel(e.target.value as Role)}
-                        className="text-[10px] font-bold text-blue-700 bg-blue-50 border-0 rounded p-0.5 focus:ring-0 cursor-pointer self-start"
+                        className="text-[10px] font-semibold text-gray-600 bg-gray-100 border-0 rounded p-0.5 focus:ring-0 cursor-pointer self-start"
                       >
                         <option value="Super Admin">Super Admin</option>
                         <option value="Principal">Principal</option>
-                        <option value="Vice Principal">Vice Principal</option>
                         <option value="Coordinator">Coordinator</option>
-                        <option value="HR">HR</option>
                       </select>
                       {isPremium && (
-                        <span className="inline-flex items-center gap-1 text-[9px] font-extrabold text-amber-800 bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded uppercase tracking-wider self-start shadow-3xs">
+                        <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded uppercase tracking-wider self-start">
                           Premium License
                         </span>
                       )}
@@ -1176,33 +1201,33 @@ if (isMarketingRoute) {
 
                 <button 
                   onClick={handleLogout}
-                  className="w-full mt-2 py-1.5 text-center text-[10px] bg-white hover:bg-red-50 text-slate-500 hover:text-red-600 border border-slate-200 hover:border-red-150 font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-3xs"
+                  className="w-full mt-2 py-1.5 text-center text-[11px] bg-white hover:bg-red-50 text-gray-500 hover:text-red-600 border border-gray-200 hover:border-red-200 font-semibold rounded-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <LogOut className="w-3 h-3" /> Sign Out
                 </button>
               </div>
 
               {/* Sidebar Live Digital Clock */}
-              <div className="p-4 bg-slate-900 text-white rounded-xl border border-slate-800 flex flex-col gap-1 relative overflow-hidden shadow-sm">
+              <div className="p-4 bg-gray-900 text-white rounded-lg border border-gray-800 flex flex-col gap-1 relative overflow-hidden">
                 <div className="absolute top-2 right-2 flex items-center gap-1">
                   <span className="relative flex h-1.5 w-1.5">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
                   </span>
-                  <span className="text-[8px] font-bold text-emerald-400 uppercase tracking-widest font-mono">LIVE CLOCK</span>
+                  <span className="text-[8px] font-semibold text-emerald-400 uppercase tracking-widest font-mono">LIVE</span>
                 </div>
                 
-                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider font-mono">OPERATIONS HOUR</span>
+                <span className="text-[9px] font-semibold text-gray-400 uppercase tracking-wider font-mono">OPERATIONS HOUR</span>
                 <div className="flex items-baseline gap-1 mt-0.5">
-                  <span className="text-xl font-extrabold tracking-tight font-mono text-white">
+                  <span className="text-xl font-bold tracking-tight font-mono text-white">
                     {currentTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
                   </span>
-                  <span className="text-[9px] font-bold text-slate-400 uppercase font-mono">
+                  <span className="text-[9px] font-semibold text-gray-400 uppercase font-mono">
                     {currentTime.toLocaleTimeString('en-US', { hour12: true }).slice(-2)}
                   </span>
                 </div>
                 
-                <p className="text-[9px] font-semibold text-blue-400 font-mono tracking-wide">
+                <p className="text-[9px] font-medium text-gray-400 font-mono tracking-wide">
                   {currentTime.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                 </p>
               </div>
@@ -1227,13 +1252,17 @@ if (isMarketingRoute) {
                       key={item.id}
                       id={`sidebar-tab-${item.id}`}
                       onClick={() => setActiveTab(item.id)}
-                      className={`w-full py-2.5 px-4 text-xs font-bold rounded-xl flex items-center space-x-3 transition-all border ${
+                      className={`w-full py-2.5 px-3 text-[12px] font-medium rounded-lg flex items-center space-x-3 border transition-all duration-200 ${
                         isActive
-                          ? 'bg-blue-50 text-blue-800 border-blue-100'
-                          : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50 border-transparent'
+                          ? 'bg-gray-100 text-gray-900 border-gray-200 shadow-sm'
+                          : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50 border-transparent hover:border-gray-100'
                       }`}
+                      style={{
+                        transform: isActive ? 'translateX(2px)' : undefined,
+                        transition: 'transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease',
+                      }}
                     >
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-700' : 'text-slate-400'}`} />
+                      <Icon className={`w-4 h-4 shrink-0 transition-colors duration-150 ${isActive ? 'text-gray-700' : 'text-gray-400'}`} />
                       <span>{item.label}</span>
                     </button>
                   );
@@ -1241,39 +1270,41 @@ if (isMarketingRoute) {
               </nav>
             </div>
 
-            {/* Quick configuration resets & Diagnostic tools */}
-            <div className="pt-6 border-t border-slate-200 shrink-0 space-y-2">
-              <button
-                id="open-diagnostic-btn"
-                onClick={() => setIsDiagnosticOpen(true)}
-                className="w-full py-2.5 bg-blue-50 hover:bg-blue-100 text-[10px] font-bold text-blue-700 rounded-lg border border-blue-200 hover:border-blue-300 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Activity className="w-3.5 h-3.5 animate-pulse" />
-                ERP Database Diagnostics
-              </button>
+            {/* Quick configuration resets & Diagnostic tools (dev only) */}
+            {import.meta.env.DEV && (
+              <div className="pt-6 border-t border-gray-200 shrink-0 space-y-2">
+                <button
+                  id="open-diagnostic-btn"
+                  onClick={() => setIsDiagnosticOpen(true)}
+                  className="w-full py-2.5 bg-gray-100 hover:bg-gray-200 text-[11px] font-semibold text-gray-700 rounded-md border border-gray-200 hover:border-gray-300 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Activity className="w-3.5 h-3.5" />
+                  ERP Database Diagnostics
+                </button>
 
-              <button
-                id="reset-demo-db-btn"
-                onClick={handleResetDatabase}
-                className="w-full py-2 bg-slate-50 hover:bg-red-50 text-[10px] font-bold text-slate-400 hover:text-red-600 rounded-lg border border-slate-200 hover:border-red-100 transition-colors cursor-pointer"
-              >
-                Reset School Database
-              </button>
-            </div>
+                <button
+                  id="reset-demo-db-btn"
+                  onClick={handleResetDatabase}
+                  className="w-full py-2 bg-gray-50 hover:bg-red-50 text-[11px] font-semibold text-gray-400 hover:text-red-600 rounded-md border border-gray-200 hover:border-red-200 transition-colors cursor-pointer"
+                >
+                  Reset School Database
+                </button>
+              </div>
+            )}
           </aside>
         )}
 
         {/* MAIN PANEL CONTENT VIEW */}
-        <main className="flex-1 p-6 overflow-y-auto">
+        <main className="flex-1 p-6 overflow-y-auto scroll-smooth" style={{ scrollbarGutter: 'stable' }}>
           {activeRole === 'Teacher' ? (
             /* TEACHER PORTAL SIMULATOR VIEW */
             <div className="space-y-4">
               {currentUser.role === 'School Admin' && (
-                <div className="bg-blue-50 border border-blue-150 p-3 rounded-xl flex items-center justify-between text-xs font-semibold text-blue-700">
+                <div className="bg-gray-100 border border-gray-200 p-3 rounded-lg flex items-center justify-between text-[12px] font-medium text-gray-700">
                   <span>Logged in as Admin. Viewing Teacher Portal Simulator perspective.</span>
                   <button 
                     onClick={() => setActiveRole('Admin')}
-                    className="px-2.5 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all font-bold cursor-pointer"
+                    className="px-2.5 py-1 bg-gray-900 text-white rounded-md hover:bg-gray-800 transition-all font-semibold cursor-pointer"
                   >
                     Back to Admin
                   </button>
@@ -1304,7 +1335,7 @@ if (isMarketingRoute) {
                 <div className="flex justify-center pt-6">
                   <button
                     onClick={handleLogout}
-                    className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-3xs"
+                    className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 text-[12px] font-semibold rounded-lg transition-all flex items-center gap-2 cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" /> Sign Out from Teacher Account
                   </button>
@@ -1313,7 +1344,13 @@ if (isMarketingRoute) {
             </div>
           ) : (
             /* ADMIN VIEW COMPONENT SWAP */
-            <div className="animate-in fade-in duration-200">
+            <div
+              key={activeTab}
+              style={{
+                animation: 'pageEnterSmooth 0.35s cubic-bezier(0.22, 1, 0.36, 1) both',
+                willChange: 'transform, opacity',
+              }}
+            >
               {activeTab === 'dashboard' && (
                 <DashboardView
                   teachers={reconciledTeachers}
@@ -1401,7 +1438,7 @@ if (isMarketingRoute) {
       att.id,
       att
     ).catch(error => {
-      console.error(
+      if (import.meta.env.DEV) console.error(
         `Failed to save attendance ${att.id}:`,
         error
       );
@@ -1485,21 +1522,24 @@ if (isMarketingRoute) {
 
       </div>
 
-      {/* DIAGNOSTIC WINDOW MODAL */}
-      <DiagnosticModal
-        isOpen={isDiagnosticOpen}
-        onClose={() => setIsDiagnosticOpen(false)}
-        teachers={teachers}
-        sessions={sessions}
-        sessionAttendance={sessionAttendance}
-        leaves={leaves}
-        proxies={proxies}
-        setTeachers={wrappedSetTeachers}
-        setSessions={wrappedSetSessions}
-        setSessionAttendance={wrappedSetSessionAttendance}
-        setLeaves={wrappedSetLeaves}
-        setProxies={wrappedSetProxies}
-      />
+      {/* DIAGNOSTIC WINDOW MODAL (dev only) */}
+      {import.meta.env.DEV && isDiagnosticOpen && (
+        <DiagnosticModal
+          isOpen={isDiagnosticOpen}
+          onClose={() => setIsDiagnosticOpen(false)}
+          teachers={teachers}
+          sessions={sessions}
+          sessionAttendance={sessionAttendance}
+          leaves={leaves}
+          proxies={proxies}
+          setTeachers={wrappedSetTeachers}
+          setSessions={wrappedSetSessions}
+          setSessionAttendance={wrappedSetSessionAttendance}
+          setLeaves={wrappedSetLeaves}
+          setProxies={wrappedSetProxies}
+          schoolId={currentUser?.schoolId}
+        />
+      )}
 
       {/* UNLOCK PREMIUM FEATURE MODAL */}
       <UnlockPremiumModal

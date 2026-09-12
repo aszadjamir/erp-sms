@@ -44,6 +44,10 @@ export function normalizeClassIdentifier(rawClass: string): string {
   // Strip common prefixes
   clean = clean.replace(/^(class|grade|std|standard)\.?\s+/gi, '');
 
+  // Don't strip trailing letters from known pre-primary abbreviations
+  const prePrimaryNames = ['lkg', 'ukg', 'nursery', 'prep', 'nurs', 'jr', 'sr'];
+  if (prePrimaryNames.includes(clean)) return clean;
+
   // Strip section suffix if present (e.g., "7a", "7-a", "10 b", "v-c")
   clean = clean.replace(/[\s-]*[a-z]$/i, '');
 
@@ -150,8 +154,8 @@ export function getSessionForClass(className: string, sessions: Session[]): Sess
   const matched = activeSessions.find(s => isClassInSession(className, s));
   if (matched) return matched;
 
-  // 2. Fallback to default session
-  return activeSessions[0] || sessions[0];
+  // 2. No match found — return undefined so callers know there's no matching session
+  return undefined;
 }
 
 /**

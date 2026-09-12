@@ -50,6 +50,45 @@ export default function ReportsView({
     'Last 6 Months', 'Last 1 Year', 'Custom Range'
   ];
 
+  const getTimeframeRange = (tf: string): { start: Date; end: Date } => {
+    const now = new Date();
+    const end = new Date(now);
+    const start = new Date(now);
+    switch (tf) {
+      case 'Today':
+        start.setHours(0, 0, 0, 0);
+        break;
+      case 'Yesterday':
+        start.setDate(start.getDate() - 1);
+        start.setHours(0, 0, 0, 0);
+        end.setDate(end.getDate() - 1);
+        end.setHours(23, 59, 59, 999);
+        break;
+      case 'Last 7 Days':
+        start.setDate(start.getDate() - 7);
+        break;
+      case 'Last 30 Days':
+        start.setDate(start.getDate() - 30);
+        break;
+      case 'Last 90 Days':
+        start.setDate(start.getDate() - 90);
+        break;
+      case 'Last 6 Months':
+        start.setMonth(start.getMonth() - 6);
+        break;
+      case 'Last 1 Year':
+        start.setFullYear(start.getFullYear() - 1);
+        break;
+      default:
+        break;
+    }
+    return { start, end };
+  };
+
+  const tfRange = getTimeframeRange(selectedTimeframe);
+  const tfStartStr = tfRange.start.toISOString().split('T')[0];
+  const tfEndStr = tfRange.end.toISOString().split('T')[0];
+
   // Filter teachers by section and session eligibility
   const filteredTeachers = teachers.filter(t => {
     const matchesSection = selectedSection === 'All' || 
@@ -62,13 +101,14 @@ export default function ReportsView({
     return matchesSection && matchesSession;
   });
 
-  // Filter proxies by section and session
+  // Filter proxies by section, session, and timeframe
   const filteredProxies = proxies.filter(p => {
     const matchesSection = selectedSection === 'All' || p.section === selectedSection;
     const proxyClassSession = p.className ? getSessionForClass(p.className, sessions)?.id : undefined;
     const matchesSession = selectedSession === 'All' || p.sessionId === selectedSession || proxyClassSession === selectedSession;
+    const matchesTimeframe = selectedTimeframe === 'Custom Range' || (p.date >= tfStartStr && p.date <= tfEndStr);
     
-    return matchesSection && matchesSession;
+    return matchesSection && matchesSession && matchesTimeframe;
   });
 
   // Trigger simulated compile and export
@@ -82,10 +122,32 @@ export default function ReportsView({
 
     setIsExporting(format);
     
-    // Simulate compilation
+    const dateString = new Date().toISOString().split('T')[0];
+
     setTimeout(() => {
+      const data = filteredProxies.map(p => ({
+        date: p.date,
+        absent: p.absentTeacherName,
+        proxy: p.proxyTeacherName,
+        subject: p.subject,
+        section: p.section,
+        status: p.status
+      }));
+
+      if (format === 'CSV') {
+        const csv = [Object.keys(data[0] || {}).join(','), ...data.map(r => Object.values(r).join(','))].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = `proxy-report-${dateString}.csv`; a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = `proxy-report-${dateString}.json`; a.click();
+        URL.revokeObjectURL(url);
+      }
+
       setIsExporting(null);
-      alert(`Export Success: Compiled and downloaded "${selectedSection} Section - ${selectedReportType.toUpperCase()} Report" in ${format} format successfully.`);
     }, 2000);
   };
 
@@ -256,7 +318,10 @@ export default function ReportsView({
           teachers={teachers} 
           proxies={proxies} 
           leaves={leaves} 
-          sessions={sessions} 
+          sessions={sessions}
+          selectedSection={selectedSection}
+          selectedSession={selectedSession}
+          selectedTimeframe={selectedTimeframe}
         />
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
@@ -264,7 +329,7 @@ export default function ReportsView({
           <div>
             <h3 className="font-semibold text-slate-800 text-sm capitalize">{selectedReportType} Audit Preview</h3>
             <p className="text-[10px] text-slate-450 mt-0.5">
-              Showing data compiled for {selectedSection} Section {selectedSession !== 'All' ? `• Session: ${sessions.find(s=>s.id===selectedSession)?.name}` : ''} over "{selectedTimeframe}" interval.
+              Showing data compiled for {selectedSection === 'All' ? 'All Sections' : selectedSection} {selectedSession !== 'All' ? `• Session: ${sessions.find(s=>s.id===selectedSession)?.name}` : ''} over "{selectedTimeframe}" interval.
             </p>
           </div>
           <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-100 px-2.5 py-1 rounded-full font-semibold flex items-center gap-1 shrink-0">

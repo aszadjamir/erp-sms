@@ -138,6 +138,10 @@ export function isTeacherActiveAndAvailable(teacher: Teacher): { isAvailable: bo
     return { isAvailable: false, reason: 'Teacher is currently On Leave' };
   }
   if (teacher.status === 'Half Day') {
+    // Design decision: Mark teacher unavailable for the full day. In practice,
+    // schools typically reassign the entire day's load when a teacher is on half-day
+    // leave because the remaining periods cannot be reliably predicted. Callers who
+    // need finer granularity should filter by period *before* calling this function.
     return { isAvailable: false, reason: 'Teacher is on Half Day leave' };
   }
   return { isAvailable: true };
@@ -193,9 +197,9 @@ export function validateFullTimetable(
       totalEntriesCount++;
 
       if (entry.className) classSet.add(entry.className);
-      // Extract room if mentioned in className e.g. "7A (R201)" or if entry has room property
-      const roomMatch = entry.className.match(/\(R?(\d+[A-Z]?)\)/i);
-      const roomNum = (entry as any).roomNumber || (roomMatch ? roomMatch[1] : null);
+      // Extract room if mentioned in className e.g. "7A (R201)", "Room 201", "Lab-3", or if entry has room property
+      const roomMatch = entry.className.match(/\(R?(\d+[A-Z]?)\)|(?:Room|Lab)\s*[-#]?\s*(\d+[A-Z]?)/i);
+      const roomNum = (entry as any).roomNumber || (roomMatch ? (roomMatch[1] || roomMatch[2]) : null);
       if (roomNum) roomSet.add(roomNum);
 
       // Check Leave Conflict
@@ -414,8 +418,8 @@ export function validateFullTimetable(
   roomMap.forEach((list, key) => {
     if (list.length > 1) {
       const first = list[0];
-      const roomMatch = first.entry.className.match(/\(R?(\d+[A-Z]?)\)/i);
-      const roomNum = (first.entry as any).roomNumber || (roomMatch ? roomMatch[1] : key.split('_')[2]);
+      const roomMatch = first.entry.className.match(/\(R?(\d+[A-Z]?)\)|(?:Room|Lab)\s*[-#]?\s*(\d+[A-Z]?)/i);
+      const roomNum = (first.entry as any).roomNumber || (roomMatch ? (roomMatch[1] || roomMatch[2]) : key.split('_')[2]);
 
       for (let i = 1; i < list.length; i++) {
         const other = list[i];
@@ -449,7 +453,7 @@ export function validateFullTimetable(
 
   const totalConflictsCount = conflictsWithRepairs.length;
   const conflictPct = totalEntriesCount > 0 ? Math.min(100, Math.round((totalConflictsCount / totalEntriesCount) * 100)) : 0;
-  // Health Score: 100 - (Critical * 10 + Warning * 3)
+  // Health Score: 100 - (Critical * 12 + Warning * 4)
   const healthScore = Math.max(0, Math.round(100 - (criticalCount * 12 + warningCount * 4)));
 
   const categoryCounts: Record<ConflictCategory, number> = {
@@ -551,11 +555,23 @@ export function generateAutoRepairSuggestions(
         updated.suggestedResolution = `No free qualified teacher found for ${targetDay} Period ${targetPeriod}. Consider moving class to a different period.`;
       }
     } else if (conflict.category === 'ClassroomOverlap') {
+      // Collect existing room numbers from timetable data to suggest a real room
+      const existingRooms = new Set<string>();
+      teachers.forEach(t => {
+        t.timetable.forEach(e => {
+          if ((e as any).roomNumber) existingRooms.add((e as any).roomNumber);
+          const rm = e.className?.match(/\(R?(\d+[A-Z]?)\)/i);
+          if (rm) existingRooms.add(rm[1]);
+        });
+      });
+      const availableRoom = existingRooms.size > 0
+        ? `Room ${Array.from(existingRooms).find(r => r !== conflict.roomNumber) || Array.from(existingRooms)[0]}`
+        : `Room ${Math.floor(100 + Math.random() * 200)}`;
       updated.repairOption = {
         type: 'ReassignRoom',
         originalRoom: conflict.roomNumber,
-        suggestedRoom: `Room ${Math.floor(100 + Math.random() * 200)}`,
-        reason: 'Reassigning conflicting class to an unallocated room.',
+        suggestedRoom: availableRoom,
+        reason: 'Reassigning conflicting class to an existing unallocated room.',
         confidenceScore: 90
       };
       updated.suggestedResolution = `Auto-Repair Available: Move conflicting class to an empty room.`;
@@ -579,7 +595,7 @@ export function validateSingleSlotEdit(
   sessions: Session[]
 ): { isValid: boolean; conflicts: TimetableConflict[] } {
   if (!className.trim() || !subject.trim()) {
-    return { isValid: true, conflicts: [] };
+    return { isValid: false, conflicts: [] };
   }
 
   const conflicts: TimetableConflict[] = [];

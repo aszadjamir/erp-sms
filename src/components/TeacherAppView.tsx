@@ -71,6 +71,11 @@ export default function TeacherAppView({
   const [leaveType, setLeaveType] = useState<'Casual' | 'Sick' | 'Maternity' | 'Emergency'>('Casual');
   const [startDate, setStartDate] = useState(dateString);
   const [endDate, setEndDate] = useState(dateString);
+
+  React.useEffect(() => {
+    setStartDate(dateString);
+    setEndDate(dateString);
+  }, [dateString]);
   const [reason, setReason] = useState('');
 
   const currentTeacher = teachers.find(t => t.id === activeTeacherId);
@@ -93,7 +98,7 @@ export default function TeacherAppView({
     }
 
     const newRequest: LeaveRequest = {
-      id: `LV${Math.floor(104 + Math.random() * 900)}`,
+      id: `LV${Date.now()}`,
       teacherId: currentTeacher.id,
       teacherName: currentTeacher.name,
       startDate,
@@ -557,7 +562,7 @@ export default function TeacherAppView({
   <TeacherTimetableView
     currentUser={{
       uid: currentTeacher.id,
-      email: currentTeacher.email || '',
+      email: currentTeacher.email || currentTeacher.id,
       schoolId: schoolId,
       teacherId: currentTeacher.id,
     }}

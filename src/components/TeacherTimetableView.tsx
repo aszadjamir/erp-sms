@@ -222,7 +222,13 @@ export default function TeacherTimetableView({
   };
 
   const resetChanges = () => {
-    setDraftTimetable(teacher.timetable || []);
+    const normalizedTimetable = (teacher.timetable || []).map(
+      entry => ({
+        ...entry,
+        entryType: entry.entryType || 'Class'
+      })
+    );
+    setDraftTimetable(normalizedTimetable);
   };
 
  const validateTimetable = () => {
@@ -312,7 +318,7 @@ export default function TeacherTimetableView({
 
       alert('Timetable updated successfully.');
     } catch (error) {
-      console.error(
+      if (import.meta.env.DEV) console.error(
         'Failed to update timetable:',
         error
       );

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Crown, Sparkles, Check, Clock, Zap, ShieldCheck, ArrowRight, Lock, AlertCircle } from 'lucide-react';
 import { SchoolInfo, UserRole } from '../types';
 import { computeSchoolSubscription } from '../lib/subscription';
@@ -18,7 +18,7 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
   onUpgradePremium,
   onManageSubscription,
 }) => {
-  const sub = computeSchoolSubscription(schoolInfo);
+  const sub = useMemo(() => computeSchoolSubscription(schoolInfo), [schoolInfo]);
   const isAdmin =
   currentUserRole === 'Administrator';
 

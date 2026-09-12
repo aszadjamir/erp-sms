@@ -97,6 +97,16 @@ export default function BulkUploadModal({
     }
   }, [isOpen]);
 
+  // Close on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   // DELIMITER-AWARE CSV/TSV PARSER
@@ -418,11 +428,11 @@ export default function BulkUploadModal({
         subjects: subjectsArray.length > 0 ? subjectsArray : ['General'],
         section: mainSection,
         sections: r.finalSections, // Multiple sections database storage support!
-        status: 'Present',
+        status: 'Not Started',
         leaveBalance: 15,
         proxyCount: 0,
         proxyReceived: 0,
-        attendanceRate: 100,
+        attendanceRate: 0,
         lateArrivals: 0,
         timetable: [], // ready for dynamic timetable planning
         totalTeachingHours: 0,
@@ -546,7 +556,7 @@ export default function BulkUploadModal({
             onClick={() => setWizardStep('settings')} 
             className={`flex items-center gap-1.5 ${wizardStep === 'settings' ? 'text-blue-700 font-extrabold' : 'hover:text-slate-700'}`}
           >
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black ${wizardStep === 'settings' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-500'}`}><Settings className="w-3 h-3" /></span>
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black ${wizardStep === 'settings' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-500'}`}>3</span>
             Configure Mappings
           </button>
           <ChevronRight className="w-3 h-3 text-slate-300" />
@@ -556,7 +566,7 @@ export default function BulkUploadModal({
             onClick={() => setWizardStep('summary')} 
             className={`flex items-center gap-1.5 ${wizardStep === 'summary' ? 'text-blue-700 font-extrabold' : 'disabled:opacity-40 disabled:cursor-not-allowed hover:text-slate-700'}`}
           >
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black ${wizardStep === 'summary' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-500'}`}>3</span>
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black ${wizardStep === 'summary' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-500'}`}>4</span>
             Import Summary
           </button>
         </div>

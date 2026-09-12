@@ -53,7 +53,10 @@ export default function TeacherOnboardingView({
   const [selectedSessions, setSelectedSessions] = useState<string[]>(() => {
     return skeletonTeacher.sessions && skeletonTeacher.sessions.length > 0 
       ? skeletonTeacher.sessions 
-      : ['SES001'];
+      : (() => {
+          const activeSessionsList = sessions && sessions.length > 0 ? sessions : INITIAL_SESSIONS;
+          return activeSessionsList.length > 0 ? [activeSessionsList[0].id] : [];
+        })();
   });
   const [department, setDepartment] = useState('Science');
   
@@ -135,12 +138,33 @@ export default function TeacherOnboardingView({
   // Pre-fill timetable with some default assigned classes to make onboarding fast & smooth
   const handleQuickPreFill = () => {
     const updated = { ...grid };
+    const hasPrePrimary = selectedLevels.includes('Pre-Primary');
+    const hasPrimary = selectedLevels.includes('Primary');
+    const hasSecondary = selectedLevels.includes('Secondary');
+
+    const prePrimaryClasses = ['LKG', 'UKG', 'Nursery'];
+    const primaryClasses = ['3A', '4B', '5A'];
+    const secondaryClasses = ['9A', '10B', '11A'];
+
     days.forEach(day => {
-      // Assign 3 classes, 1 admin duty, 4 free periods
-      updated[`${day}-1`] = { status: 'Assigned Class', className: '7A', subject: primarySubject };
-      updated[`${day}-3`] = { status: 'Assigned Class', className: '8B', subject: primarySubject };
+      if (hasPrePrimary) {
+        updated[`${day}-1`] = { status: 'Assigned Class', className: prePrimaryClasses[0], subject: primarySubject };
+        updated[`${day}-3`] = { status: 'Assigned Class', className: prePrimaryClasses[1], subject: primarySubject };
+      } else if (hasPrimary) {
+        updated[`${day}-1`] = { status: 'Assigned Class', className: primaryClasses[0], subject: primarySubject };
+        updated[`${day}-3`] = { status: 'Assigned Class', className: primaryClasses[1], subject: primarySubject };
+      } else if (hasSecondary) {
+        updated[`${day}-1`] = { status: 'Assigned Class', className: secondaryClasses[0], subject: primarySubject };
+        updated[`${day}-3`] = { status: 'Assigned Class', className: secondaryClasses[1], subject: primarySubject };
+      }
       updated[`${day}-5`] = { status: 'Administrative Duty', className: 'Admin', subject: 'Administrative Duty' };
-      updated[`${day}-6`] = { status: 'Assigned Class', className: '9A', subject: secondarySubject || primarySubject };
+      if (hasSecondary) {
+        updated[`${day}-6`] = { status: 'Assigned Class', className: secondaryClasses[2], subject: secondarySubject || primarySubject };
+      } else if (hasPrimary) {
+        updated[`${day}-6`] = { status: 'Assigned Class', className: primaryClasses[2], subject: secondarySubject || primarySubject };
+      } else if (hasPrePrimary) {
+        updated[`${day}-6`] = { status: 'Assigned Class', className: prePrimaryClasses[2], subject: secondarySubject || primarySubject };
+      }
     });
     setGrid(updated);
   };
@@ -189,6 +213,14 @@ export default function TeacherOnboardingView({
     setSaving(true);
     setError(null);
     try {
+      // Map class names to sections
+      const getSectionForClass = (className: string): string => {
+        const lower = className.toLowerCase();
+        if (['pre-nursery', 'nursery', 'lkg', 'ukg'].some(p => lower.includes(p))) return 'Pre-Primary';
+        if (['1', '2', '3', '4', '5', '6'].some(p => lower.startsWith(p))) return 'Primary';
+        return 'Secondary';
+      };
+
       // 1. Compile Timetable entries from grid state
       const compiledTimetable: TimetableEntry[] = [];
       const primarySessionId = selectedSessions.length > 0 ? selectedSessions[0] : (selectedLevels.includes('Secondary') ? 'SES002' : 'SES001');
@@ -205,7 +237,7 @@ export default function TeacherOnboardingView({
               sessionId: primarySessionId,
               school: currentUser.schoolId,
               academicYear: academicSession,
-              section: selectedLevels[0] || 'Primary' // Fallback section wing
+              section: getSectionForClass(cell.className)
             });
           }
         });
@@ -540,9 +572,9 @@ export default function TeacherOnboardingView({
                       className="w-full accent-blue-600"
                     />
                     <div className="flex justify-between text-[9px] text-slate-400 font-bold px-1 mt-1">
-                      <span>1 PERIOD</span>
+                      <span>1 MIN</span>
                       <span>3</span>
-                      <span>5 (DEFAULT)</span>
+                      <span>5</span>
                       <span>7</span>
                       <span>8 MAX</span>
                     </div>
@@ -563,9 +595,9 @@ export default function TeacherOnboardingView({
                       className="w-full accent-emerald-600"
                     />
                     <div className="flex justify-between text-[9px] text-slate-400 font-bold px-1 mt-1">
-                      <span>1 PERIOD</span>
+                      <span>1 MIN</span>
                       <span>3</span>
-                      <span>6 (RECOMMENDED CAP)</span>
+                      <span>6</span>
                       <span>7</span>
                       <span>8 MAX</span>
                     </div>

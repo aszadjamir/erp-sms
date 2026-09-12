@@ -120,7 +120,7 @@ export default function DashboardView({
 
   // Check 2: Max proxy limit violation
   const maxLimitViolations: string[] = [];
-  const limitRuleVal = 2; // Default rule limit
+  const limitRuleVal = activeSessions[0]?.maxProxyLimit || 2;
   Object.entries(teacherDailyProxiesCount).forEach(([tId, count]) => {
     if (count > limitRuleVal) {
       const tObj = teachers.find(t => t.id === tId);
@@ -181,9 +181,10 @@ export default function DashboardView({
   let filledPeriods = 0;
 
   filteredTeachers
-    .filter(t => absentTeacherIds.includes(t.id))
+    .filter(t => t.status === 'Absent' || t.status === 'On Leave' || t.status === 'Emergency Leave')
     .forEach(t => {
-      const todayClasses = t.timetable.filter(entry => entry.day === dayOfWeek && entry.period !== 5); // Exclude lunch
+      const lunchPeriod = focusedSession?.lunchPeriodNumber || 5;
+      const todayClasses = t.timetable.filter(entry => entry.day === dayOfWeek && entry.period !== lunchPeriod); // Exclude lunch
       totalAffectedPeriods += todayClasses.length;
     });
 
@@ -194,9 +195,10 @@ export default function DashboardView({
   let totalFreePeriodsToday = 0;
   const presentTeachers = filteredTeachers.filter(t => t.status === 'Present');
   
+  const freePeriodsLunch = focusedSession?.lunchPeriodNumber || 5;
   presentTeachers.forEach(teacher => {
     for (let p = 1; p <= 8; p++) {
-      if (p === 5) continue; // skip lunch
+      if (p === freePeriodsLunch) continue; // skip lunch
       
       const hasOwnClass = teacher.timetable.some(entry => entry.day === dayOfWeek && entry.period === p);
       const hasProxy = filteredProxies.some(proxy => proxy.proxyTeacherId === teacher.id && proxy.period === p && proxy.status !== 'Rejected');
@@ -226,7 +228,7 @@ export default function DashboardView({
       else onLeave++;
     });
 
-    const sProxies = proxies.filter(p => p.date === dateString && (p.sessionId === s.id || s.sections.includes(p.section)));
+    const sProxies = proxies.filter(p => p.date === dateString && p.sessionId === s.id);
     const assigned = sProxies.length;
     const pending = sProxies.filter(p => p.status === 'Assigned').length;
     const accepted = sProxies.filter(p => p.status === 'Accepted' || p.status === 'Completed').length;
@@ -977,7 +979,7 @@ export default function DashboardView({
       {isExplainabilityOpen && (
         <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 overflow-y-auto p-4 md:p-8">
           <AIExplainabilityPanel
-            schoolId={schoolInfo?.schoolCode || "SCH_OAKRIDGE"}
+            schoolId={schoolInfo?.schoolCode || "SCH001"}
             onClose={() => setIsExplainabilityOpen(false)}
           />
         </div>

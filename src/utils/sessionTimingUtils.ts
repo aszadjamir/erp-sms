@@ -43,7 +43,7 @@ export const calculateSlotDuration = (startTime: string, endTime: string): numbe
   const startMin = parseTimeToMinutes(startTime);
   let endMin = parseTimeToMinutes(endTime);
   if (endMin < startMin) endMin += 1440; // overnight wrap
-  return Math.max(1, endMin - startMin);
+  return endMin - startMin;
 };
 
 /**
@@ -117,9 +117,10 @@ export const generateDefaultTimingSlots = (params: {
       currentMin = tbEndMin;
     }
 
-    // Insert Lunch Break around halfway point
+    // Insert Lunch Break around halfway point, or at last period for short schedules
     const halfMark = Math.floor(totalSlotsCount / 2);
-    if (i === halfMark && lunchDuration > 0) {
+    const lunchSlot = totalSlotsCount <= 4 ? totalSlotsCount : halfMark;
+    if (i === lunchSlot && lunchDuration > 0) {
       const lunchEndMin = currentMin + lunchDuration;
       slots.push({
         type: 'Lunch',

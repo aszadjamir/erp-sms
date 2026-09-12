@@ -22,11 +22,14 @@ interface CalendarHeatmapProps {
   proxies: ProxyAssignment[];
   leaves: LeaveRequest[];
   sessions: Session[];
+  selectedSection?: string;
+  selectedSession?: string;
+  selectedTimeframe?: string;
 }
 
 type HeatmapMode = 'combined' | 'proxies' | 'leaves';
 
-export default function CalendarHeatmap({ teachers, proxies, leaves, sessions }: CalendarHeatmapProps) {
+export default function CalendarHeatmap({ teachers, proxies, leaves, sessions, selectedSection = 'All', selectedSession = 'All', selectedTimeframe = 'Last 7 Days' }: CalendarHeatmapProps) {
   // Initialize current view date to July 2026, which matches the bulk of mock data
   const [currentDate, setCurrentDate] = useState<Date>(new Date(2026, 6, 1)); // Month is 0-indexed (6 is July)
   const [heatmapMode, setHeatmapMode] = useState<HeatmapMode>('combined');
@@ -39,7 +42,7 @@ export default function CalendarHeatmap({ teachers, proxies, leaves, sessions }:
     return `${y}-${m}-${d}`;
   };
 
-  const [selectedDateStr, setSelectedDateStr] = useState<string>('2026-07-17');
+  const [selectedDateStr, setSelectedDateStr] = useState<string>(() => new Date().toISOString().split('T')[0]);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -84,12 +87,21 @@ export default function CalendarHeatmap({ teachers, proxies, leaves, sessions }:
 
   // Helper: Retrieve proxies & leaves active on a specific date
   const getDayData = (dateStr: string) => {
-    const dayProxies = proxies.filter(p => p.date === dateStr);
+    const dayProxies = proxies.filter(p => {
+      const matchesSection = selectedSection === 'All' || p.section === selectedSection;
+      const matchesSession = selectedSession === 'All' || p.sessionId === selectedSession;
+      return matchesSection && matchesSession && p.date === dateStr;
+    });
     
-    // An active leave request is one that is approved or pending and contains this date
     const dayLeaves = leaves.filter(l => {
       if (l.status === 'Rejected') return false;
-      return dateStr >= l.startDate && dateStr <= l.endDate;
+      if (dateStr < l.startDate || dateStr > l.endDate) return false;
+      const targetTeacher = teachers.find(t => t.id === l.teacherId);
+      if (!targetTeacher) return false;
+      const matchesSection = selectedSection === 'All' || targetTeacher.section === selectedSection;
+      const teacherSessions = targetTeacher.sessions || (targetTeacher.section === 'Secondary' ? ['SES002'] : ['SES001']);
+      const matchesSession = selectedSession === 'All' || teacherSessions.includes(selectedSession);
+      return matchesSection && matchesSession;
     });
 
     return {
@@ -108,8 +120,9 @@ export default function CalendarHeatmap({ teachers, proxies, leaves, sessions }:
   };
 
   const handleResetToDataCenter = () => {
-    setCurrentDate(new Date(2026, 6, 1));
-    setSelectedDateStr('2026-07-17');
+    const now = new Date();
+    setCurrentDate(new Date(now.getFullYear(), now.getMonth(), 1));
+    setSelectedDateStr(now.toISOString().split('T')[0]);
   };
 
   // Compute Heatmap Weights & Color Styling

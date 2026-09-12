@@ -147,7 +147,7 @@ export function runSmartProxyEngine(
       const classSessionId = classSession?.id || 'SES001';
 
       // Find timing slot for this period
-      const isTeachingSlot = (t: any) => t.type === 'Period' || t.type === 'Teaching Period' || t.type === 'Laboratory';
+      const isTeachingSlot = (t: TimingSlot) => t.type === 'Period' || t.type === 'Teaching Period' || t.type === 'Laboratory';
       const periodSlot = classSession?.timings.find(t => isTeachingSlot(t) && t.periodNumber === period);
       const timeString = periodSlot ? `${periodSlot.startTime} - ${periodSlot.endTime}` : (PERIOD_TIMINGS[period] || '');
 
@@ -235,39 +235,83 @@ export function runSmartProxyEngine(
         return;
       }
 
-      // Rank candidates
+      // Rank candidates according to White Paper Section 5 decision priority:
+      // 1. Match the relevant academic session
+      // 2. Check whether the candidate is free during the affected period
+      // 3. Prefer primary subject compatibility where appropriate
+      // 4. Consider secondary/additional subject compatibility
+      // 5. Consider department relevance
+      // 6. Check timetable conflicts and availability restrictions
+      // 7. Consider existing teaching and proxy workload
+      // 8. Return or assign an appropriate candidate according to school rules
       const rankedCandidates = candidates.map(candidate => {
         let score = 0; // LOWER score is better priority
 
-        // Priority 1: Section Match
-        const sectionMatch = candidate.section === section || (candidate.sections && candidate.sections.includes(section));
-        if (sectionMatch) {
+        // Priority 1: Match the relevant academic session (White Paper Step 1)
+        const classSession = getSessionForClass(className, sessions);
+        const candidateSessionList = candidate.sessions && candidate.sessions.length > 0
+          ? candidate.sessions
+          : (candidate.section === 'Secondary' || (candidate.sections && candidate.sections.includes('Secondary')) ? ['SES002'] : ['SES001']);
+        // Get the first (primary) session ID from the candidate's session list
+        const candidateSessionId = candidateSessionList[0];
+        // Get the session ID from the teacher's timetable entry for this class
+        const timetableSessionId = candidate.timetable?.find(ce => {
+          const s = getSessionForClass(ce.className, sessions);
+          return s?.id === classSessionId;
+        })?.sessionId;
+        // Match: candidate's primary session matches the class session, OR timetable session matches
+        const sessionMatch = (classSession?.id && candidateSessionList.includes(classSession.id)) ||
+          (timetableSessionId && classSession?.id === timetableSessionId);
+        if (sessionMatch) {
           score -= 1000;
-        } else if (rules.avoidOutOfSection) {
-          score += 500; // Penalize cross-section if rules avoid it but allow fallback
         }
 
-        // Priority 2: Subject Match
-        const subjectMatch = candidate.subjects.includes(subject);
-        if (subjectMatch) {
+        // Priority 2: Check candidate is free during affected period (White Paper Step 2)
+        // Already filtered in candidate generation (overlaps, proxy conflicts) so all candidates are free here.
+        // No additional score bonus needed — it's a prerequisite, not a differentiator.
+
+        // Priority 3: Prefer primary subject compatibility where appropriate (White Paper Step 3)
+        const primarySubjectMatch = candidate.subjects.includes(subject);
+        if (primarySubjectMatch) {
           score -= 200;
         }
 
-        // Priority 3: Department Match
+        // Priority 4: Consider secondary/additional subject compatibility (White Paper Step 4)
+        const secondarySubjectMatch = candidate.subjects.some(s => {
+          if (s === subject) return false;
+          const sLower = s.toLowerCase();
+          const subLower = subject.toLowerCase();
+          // Require at least 4 characters for prefix matching to avoid false positives
+          // e.g., "Sci" matching "Computer Science" incorrectly
+          if (sLower.length >= 4 && subLower.startsWith(sLower)) return true;
+          if (sLower.length >= 4 && subLower.includes(sLower)) return true;
+          return false;
+        });
+        if (secondarySubjectMatch) {
+          score -= 100;
+        }
+
+        // Priority 5: Consider department relevance (White Paper Step 5)
         const deptMatch = candidate.department === absentTeacher.department;
         if (deptMatch) {
           score -= 50;
         }
 
-        // Priority 4: Load balancing - prefer teachers with fewer proxies (daily + historic)
+        // Priority 6: Timetable conflicts and availability already ensured in candidate filtering
+        // (White Paper Step 6) - no score change, just validation passed
+
+        // Priority 7: Consider existing teaching and proxy workload (White Paper Step 7)
         const dailyCount = getTeacherDailyProxyCount(candidate.id);
         const totalProxyCount = (candidate.proxyCount || 0) + dailyCount;
-        score += totalProxyCount * 10;
+        score += totalProxyCount * 10; // Prefer teachers with lower proxy count
 
-        // Priority 5: Load balancing - prefer teachers with lower weekly/teaching hours
+        // Priority 7 continued: Prefer teachers with lower teaching hours
         score += ((candidate.totalTeachingHours || 0) / 100);
 
-        return { candidate, score, subjectMatch, deptMatch, sectionMatch };
+        // Priority 8: Candidate selected according to school rules (White Paper Step 8)
+        // No score change - assignment is handled after ranking
+
+        return { candidate, score, sessionMatch, subjectMatch: primarySubjectMatch, deptMatch, secondarySubjectMatch };
       }).sort((a, b) => a.score - b.score);
 
       const bestChoice = rankedCandidates[0];

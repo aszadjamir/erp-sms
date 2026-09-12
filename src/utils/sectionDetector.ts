@@ -10,9 +10,18 @@ export const DEFAULT_SECTION_MAPPING: SectionMapping = {
  * Normalizes class strings to help check mappings (e.g. "Class 1" -> "1", "Class 9" -> "9")
  */
 export function normalizeClassName(className: string): string {
-  const clean = className.trim().toLowerCase();
-  // Remove prefix words like "class", "grade", "std" to get clean identifiers e.g. "class 1" -> "1"
-  return clean.replace(/^(class|grade|std)\.?\s+/gi, '');
+  let clean = className.trim().toLowerCase();
+  // Remove prefix words like "class", "grade", "std", "standard" to get clean identifiers e.g. "class 1" -> "1"
+  clean = clean.replace(/^(class|grade|std|standard)\.?\s+/gi, '');
+
+  // Don't strip trailing letters from known pre-primary abbreviations
+  const prePrimaryNames = ['lkg', 'ukg', 'nursery', 'prep', 'nurs', 'jr', 'sr'];
+  if (prePrimaryNames.includes(clean)) return clean;
+
+  // Strip trailing letter section suffix (e.g., "7a", "7-a")
+  clean = clean.replace(/[\s-]*[a-z]$/i, '');
+
+  return clean;
 }
 
 /**

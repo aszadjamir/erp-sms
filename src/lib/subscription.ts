@@ -78,8 +78,15 @@ export function computeSchoolSubscription(school: SchoolInfo | null | undefined)
       subscriptionStatus = 'active_trial';
     }
   } else if (trialActive) {
-    remainingTrialDays = TRIAL_DURATION_DAYS;
-    subscriptionStatus = 'active_trial';
+    if (!school.trialStartDate) {
+      // Data corruption: trialActive is true but trialStartDate is missing.
+      // Force trial inactive to prevent infinite free trials.
+      trialActive = false;
+      subscriptionStatus = 'inactive';
+    } else {
+      remainingTrialDays = TRIAL_DURATION_DAYS;
+      subscriptionStatus = 'active_trial';
+    }
   }
 
   const isPremium = (plan as string) === 'Premium' || (trialActive && remainingTrialDays > 0);
@@ -163,8 +170,8 @@ export async function activateSchoolFreeTrial(
         localStorage.setItem('school_sim_schools', JSON.stringify(schools));
       }
     }
-  } catch (err) {
-    console.warn("Could not save to local simulator storage:", err);
+  } catch (_err) {
+    // localStorage save failed, non-critical
   }
 
   // Save to Firestore if connected
@@ -176,8 +183,8 @@ export async function activateSchoolFreeTrial(
         await setDoc(doc(db, 'schools', schoolId), updatedSchool, { merge: true });
       }
     }
-  } catch (err) {
-    console.warn("Firestore trial activation save notice:", err);
+  } catch (_err) {
+    // Firestore save failed, non-critical
   }
 
   return {
@@ -220,8 +227,8 @@ export async function upgradeSchoolToPremium(
         localStorage.setItem('school_sim_schools', JSON.stringify(schools));
       }
     }
-  } catch (err) {
-    console.warn("Could not save premium upgrade to local simulator:", err);
+  } catch (_err) {
+    // localStorage save failed, non-critical
   }
 
   // Save to Firestore if connected
@@ -233,8 +240,8 @@ export async function upgradeSchoolToPremium(
         await setDoc(doc(db, 'schools', schoolId), updatedSchool, { merge: true });
       }
     }
-  } catch (err) {
-    console.warn("Firestore premium upgrade notice:", err);
+  } catch (_err) {
+    // Firestore save failed, non-critical
   }
 
   return {

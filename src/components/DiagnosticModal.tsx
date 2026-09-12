@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, 
   ShieldCheck, 
@@ -31,6 +31,7 @@ interface DiagnosticModalProps {
   setSessionAttendance: React.Dispatch<React.SetStateAction<SessionAttendance[]>>;
   setLeaves: React.Dispatch<React.SetStateAction<LeaveRequest[]>>;
   setProxies: React.Dispatch<React.SetStateAction<ProxyAssignment[]>>;
+  schoolId?: string;
 }
 
 export interface DiagnosticIssue {
@@ -60,7 +61,8 @@ export default function DiagnosticModal({
   setSessions,
   setSessionAttendance,
   setLeaves,
-  setProxies
+  setProxies,
+  schoolId
 }: DiagnosticModalProps) {
   const [activeTab, setActiveTab] = useState<'scan' | 'simulate'>('scan');
   const [logs, setLogs] = useState<string[]>([]);
@@ -198,6 +200,16 @@ export default function DiagnosticModal({
     return Math.max(0, Math.min(100, 100 - penaltyPoints));
   }, [diagnostics, teachers, sessions, sessionAttendance, leaves, proxies]);
 
+  // Close on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   // 2. SIMULATE ERROR INJECTORS
@@ -205,7 +217,7 @@ export default function DiagnosticModal({
     const fakeProxyId = `PRX_ORPHAN_${Math.floor(Math.random() * 9000 + 1000)}`;
     const newFake: ProxyAssignment = {
       id: fakeProxyId,
-      date: '2026-07-17',
+      date: new Date().toISOString().split('T')[0],
       period: 3,
       time: '10:00 AM - 10:40 AM',
       absentTeacherId: 'NON_EXIST_EMP_999',
@@ -231,7 +243,7 @@ export default function DiagnosticModal({
       id: fakeAttId,
       teacherId: 'EMP103', // valid but session will be fake
       sessionId: 'SES_FAKE_999',
-      date: '2026-07-17',
+      date: new Date().toISOString().split('T')[0],
       status: 'Absent'
     };
 
@@ -239,8 +251,8 @@ export default function DiagnosticModal({
     const newFake2: SessionAttendance = {
       id: fakeAttId2,
       teacherId: 'NON_EXIST_EMP_888',
-      sessionId: 'SES001', // valid
-      date: '2026-07-17',
+      sessionId: 'SES001',
+      date: new Date().toISOString().split('T')[0],
       status: 'Present'
     };
 
@@ -258,12 +270,12 @@ export default function DiagnosticModal({
       id: fakeLeaveId,
       teacherId: 'NON_EXIST_EMP_777',
       teacherName: 'Deleted Staff Member',
-      startDate: '2026-07-17',
-      endDate: '2026-07-18',
+      startDate: new Date().toISOString().split('T')[0],
+      endDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
       reason: 'Medical Checkup',
       type: 'Sick',
       status: 'Pending Principal',
-      appliedAt: '2026-07-16'
+      appliedAt: new Date(Date.now() - 86400000).toISOString().split('T')[0]
     };
 
     setLeaves(prev => [newFake, ...prev]);
@@ -290,6 +302,20 @@ export default function DiagnosticModal({
   };
 
   // 3. REPARATION EXECUTION
+  const persistStateToLocalStorage = (overrides?: { teachers?: Teacher[]; proxies?: ProxyAssignment[]; sessionAttendance?: SessionAttendance[]; leaves?: LeaveRequest[] }) => {
+    if (!schoolId) return;
+    const currentState = JSON.parse(localStorage.getItem('school_state_' + schoolId) || '{}');
+    if (overrides?.teachers) currentState.teachers = overrides.teachers;
+    if (overrides?.proxies) currentState.proxies = overrides.proxies;
+    if (overrides?.sessionAttendance) currentState.attendance = overrides.sessionAttendance;
+    if (overrides?.leaves) currentState.leaves = overrides.leaves;
+    localStorage.setItem('school_state_' + schoolId, JSON.stringify(currentState));
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'school_state_' + schoolId,
+      newValue: JSON.stringify(currentState)
+    }));
+  };
+
   const handleFixAllIssues = () => {
     if (diagnostics.length === 0) return;
 
@@ -345,6 +371,20 @@ export default function DiagnosticModal({
 
     const reportMessage = `[${new Date().toLocaleTimeString()}] REPAIR SUMMARY: Resolved ${diagnostics.length} issues in total (${fixedProxiesCount} proxies, ${fixedAttCount} attendance, ${fixedLeavesCount} leaves, ${fixedTeachersCount} teacher maps).`;
     setLogs(prev => [reportMessage, ...prev]);
+
+    // Persist all changes to localStorage
+    const finalProxies = proxies.filter(p => !proxyIdsToDelete.has(p.id));
+    const finalAttendance = sessionAttendance.filter(att => !attIdsToDelete.has(att.id));
+    const finalLeaves = leaves.filter(l => !leaveIdsToDelete.has(l.id));
+    const finalTeachers = teachers.map(t => {
+      if (teacherSanitizerMap.has(t.id)) {
+        const badSessions = new Set(teacherSanitizerMap.get(t.id));
+        return { ...t, sessions: (t.sessions || []).filter(sId => !badSessions.has(sId)) };
+      }
+      return t;
+    });
+    persistStateToLocalStorage({ teachers: finalTeachers, proxies: finalProxies, sessionAttendance: finalAttendance, leaves: finalLeaves });
+
     alert(`System Health Repaired Successfully!\n• Deleted ${fixedProxiesCount} orphaned proxies\n• Deleted ${fixedAttCount} orphaned attendance items\n• Deleted ${fixedLeavesCount} orphaned leaves\n• Sanitized ${fixedTeachersCount} teacher sessions`);
   };
 
@@ -352,28 +392,34 @@ export default function DiagnosticModal({
     const { type, targetId, extra } = issue.actionPayload;
     const timeStr = new Date().toLocaleTimeString();
     if (type === 'delete_proxy') {
-      setProxies(prev => prev.filter(p => p.id !== targetId));
+      const updated = proxies.filter(p => p.id !== targetId);
+      setProxies(updated);
+      persistStateToLocalStorage({ proxies: updated });
       setLogs(prev => [
         `[${timeStr}] Successfully repaired: Deleted orphaned Proxy assignment "${targetId}".`,
         `[${timeStr}] PERSISTED: Saved updated proxy records to localStorage.`,
         ...prev
       ]);
     } else if (type === 'delete_attendance') {
-      setSessionAttendance(prev => prev.filter(att => att.id !== targetId));
+      const updated = sessionAttendance.filter(att => att.id !== targetId);
+      setSessionAttendance(updated);
+      persistStateToLocalStorage({ sessionAttendance: updated });
       setLogs(prev => [
         `[${timeStr}] Successfully repaired: Deleted orphaned Attendance record "${targetId}".`,
         `[${timeStr}] PERSISTED: Saved updated session attendance records to localStorage.`,
         ...prev
       ]);
     } else if (type === 'delete_leave') {
-      setLeaves(prev => prev.filter(l => l.id !== targetId));
+      const updated = leaves.filter(l => l.id !== targetId);
+      setLeaves(updated);
+      persistStateToLocalStorage({ leaves: updated });
       setLogs(prev => [
         `[${timeStr}] Successfully repaired: Deleted orphaned Leave request "${targetId}".`,
         `[${timeStr}] PERSISTED: Saved updated leave requests to localStorage.`,
         ...prev
       ]);
     } else if (type === 'sanitize_teacher_session') {
-      setTeachers(prev => prev.map(t => {
+      const updated = teachers.map(t => {
         if (t.id === targetId) {
           const bad = new Set(extra || []);
           return {
@@ -382,7 +428,9 @@ export default function DiagnosticModal({
           };
         }
         return t;
-      }));
+      });
+      setTeachers(updated);
+      persistStateToLocalStorage({ teachers: updated });
       setLogs(prev => [
         `[${timeStr}] Successfully repaired: Sanitized invalid session schedules on Teacher ID "${targetId}".`,
         `[${timeStr}] PERSISTED: Saved updated teacher timetable maps to localStorage.`,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Teacher, ProxyAssignment, SchedulingRule, Section, Session } from '../types';
 import { runSmartProxyEngine, UnassignedPeriod } from '../utils/proxyEngine';
 import { PERIOD_TIMINGS } from '../data/mockData';
@@ -86,6 +86,11 @@ export default function ProxyEngineView({
     return cached ? JSON.parse(cached) : [];
   });
 
+  // Sync logs to localStorage whenever they change
+  useEffect(() => {
+    localStorage.setItem('school_twilio_dispatch_logs', JSON.stringify(dispatchLogs));
+  }, [dispatchLogs]);
+
   // Toggles the channel choice
   const [preferredChannel, setPreferredChannel] =
     useState<'push' | 'sms' | 'whatsapp' | 'both'>('both');
@@ -95,7 +100,6 @@ export default function ProxyEngineView({
   // Sync logs to localStorage
   const saveDispatchLogs = (logs: LiveDispatchLog[]) => {
     setDispatchLogs(logs);
-    localStorage.setItem('school_twilio_dispatch_logs', JSON.stringify(logs));
   };
 
 
@@ -142,8 +146,7 @@ export default function ProxyEngineView({
 
   // Select group presets for demo
   const handleSelectPreset = (count: number) => {
-    // Select the first N available teachers
-    const sorted = [...teachers].sort((a, b) => b.id.localeCompare(a.id));
+    const sorted = [...teachers].sort((a, b) => a.name.localeCompare(b.name));
     const ids = sorted.slice(0, count).map(t => t.id);
     setSelectedAbsentIds(ids);
   };
@@ -166,6 +169,8 @@ export default function ProxyEngineView({
       alert('Please select at least one absent teacher to schedule proxies.');
       return;
     }
+
+    setDispatchLogs([]);
 
     const result = runSmartProxyEngine(
       selectedAbsentIds,
@@ -239,19 +244,12 @@ const handleCommitAssignments = async () => {
 
     // Trigger dispatches asynchronously (with error boundaries around each promise to avoid crashing anything)
     const dispatchPromises = allocationPreview.map(async (p, idx) => {
-      console.log(
-  '[Notification Debug] Selected channel:',
-  preferredChannel
-);
       const targetLog = newLogs[idx];
 
 if (!targetLog) {
-  console.error(
-    '[Notification Debug] No dispatch log found for index:',
-    idx
-  );
   return;
 }
+      const updatedLog = { ...targetLog };
       const targetTeacher = teachers.find(t => t.id === p.proxyTeacherId);
       const phone = targetTeacher?.mobile || '+1234567890';
       const message = targetLog.message;
@@ -262,24 +260,10 @@ if (!targetLog) {
         channels.push('WhatsApp');
       }
 
-      // 1. Send the standard App Notification
-      onSendAdminNotification(
-        'New Proxy Assignment',
-        message,
-        channels as any
-      );
-
-      // 2. Dispatch Notification
+      // 1. Dispatch Notification
 try {
 
   if (preferredChannel === 'push') {
-    console.log("PUSH SECTION STARTED");
-
-    console.log('PUSH DATA:', {
-  schoolId: schoolInfo?.schoolId || schoolInfo?.schoolCode || '',
-  teacherId: p.proxyTeacherId
-});
-
     const response = await fetch('/api/notifications/send-push', {
       method: 'POST',
       headers: {
@@ -297,18 +281,18 @@ try {
 
     if (response.ok && data.success) {
 
-      targetLog.status = 'delivered';
+      updatedLog.status = 'delivered';
 
-      targetLog.details = [{
+      updatedLog.details = [{
         channel: 'push',
         status: 'delivered'
       }];
 
     } else {
 
-      targetLog.status = 'failed';
+      updatedLog.status = 'failed';
 
-      targetLog.details = [{
+      updatedLog.details = [{
         channel: 'push',
         status: 'failed',
         error: data.error
@@ -336,17 +320,17 @@ try {
 
     if (response.ok && data.success) {
 
-      targetLog.status = data.simulated
+      updatedLog.status = data.simulated
         ? 'simulated'
         : 'delivered';
 
-      targetLog.details = data.details;
+      updatedLog.details = data.details;
 
     } else {
 
-      targetLog.status = 'failed';
+      updatedLog.status = 'failed';
 
-      targetLog.details = [{
+      updatedLog.details = [{
         channel: preferredChannel,
         status: 'failed',
         error: data.error || data.message
@@ -358,11 +342,11 @@ try {
 
 } catch (err: any) {
 
-  console.error(err);
+  if (import.meta.env.DEV) console.error(err);
 
-  targetLog.status = 'failed';
+  updatedLog.status = 'failed';
 
-  targetLog.details = [{
+  updatedLog.details = [{
     channel: preferredChannel,
     status: 'failed',
     error: err.message
@@ -370,25 +354,20 @@ try {
 
 }
       // Dynamic localized update of logs list state
-      setDispatchLogs(prev => prev.map(log => log.id === targetLog.id ? { ...targetLog } : log));
+      setDispatchLogs(prev => prev.map(log => log.id === updatedLog.id ? updatedLog : log));
     });
 
     // Fire dispatches and store logs to localstorage once complete
     Promise.all(dispatchPromises).then(() => {
       setIsDispatching(false);
-      // Sync complete logs list
-      const cached = localStorage.getItem('school_twilio_dispatch_logs');
-      const currentCached = cached ? JSON.parse(cached) : [];
-      // Overwrite matching elements with resolved states
-      const finalSyncList = currentCached.map((log: LiveDispatchLog) => {
-        const matched = newLogs.find(n => n.id === log.id);
-        return matched ? matched : log;
-      });
-      localStorage.setItem('school_twilio_dispatch_logs', JSON.stringify(finalSyncList));
     });
 
+    // Capture counts before clearing state
+    const proxyCount = allocationPreview.length;
+    const teacherCount = new Set(allocationPreview.map(p => p.absentTeacherId)).size;
+
     // Notify admin summary
-    const summaryMsg = `Bulk Scheduling Completed. Successfully scheduled ${allocationPreview.length} proxies for ${selectedAbsentIds.length} absent teachers. ${unassignedPreview.length} periods remained unassigned.`;
+    const summaryMsg = `Bulk Scheduling Completed. Successfully scheduled ${proxyCount} proxies for ${teacherCount} absent teachers. ${unassignedPreview.length} periods remained unassigned.`;
     onSendAdminNotification(
       'Morning Absence Summary',
       summaryMsg,
@@ -1257,7 +1236,7 @@ try {
       {isExplainabilityOpen && (
         <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 overflow-y-auto p-4 md:p-8">
           <AIExplainabilityPanel
-            schoolId="SCH_OAKRIDGE"
+            schoolId={schoolInfo?.schoolCode || "SCH001"}
             initialTypeFilter="ProxyAssignment"
             onClose={() => setIsExplainabilityOpen(false)}
           />

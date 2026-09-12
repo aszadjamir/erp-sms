@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Teacher, LeaveRequest, ProxyAssignment, SchedulingRule } from '../types';
 import { runSmartProxyEngine } from '../utils/proxyEngine';
 import { 
@@ -21,6 +21,7 @@ interface LeaveWorkflowViewProps {
   onApproveLeave: (leaveId: string, approvedBy: string, autoProxies: ProxyAssignment[]) => void;
   onRejectLeave: (leaveId: string) => void;
   onApplyLeave: (newLeave: LeaveRequest) => void;
+  onUpdateTeacher?: (teacherId: string, updates: Partial<Teacher>) => void;
   rules: SchedulingRule;
   proxies: ProxyAssignment[];
   dayOfWeek: string;
@@ -33,6 +34,7 @@ export default function LeaveWorkflowView({
   onApproveLeave,
   onRejectLeave,
   onApplyLeave,
+  onUpdateTeacher,
   rules,
   proxies,
   dayOfWeek,
@@ -47,6 +49,16 @@ export default function LeaveWorkflowView({
 
   const [simulationLog, setSimulationLog] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (isFormOpen) {
+      setSelectedTeacherId(teachers[0]?.id || '');
+      setLeaveType('Casual');
+      setStartDate(dateString);
+      setEndDate(dateString);
+      setReason('');
+    }
+  }, [isFormOpen, teachers, dateString]);
+
   // Submit leave application on behalf of
   const handleSubmitLeave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +71,7 @@ export default function LeaveWorkflowView({
     }
 
     const newRequest: LeaveRequest = {
-      id: `LV${Math.floor(104 + Math.random() * 900)}`,
+      id: `LV${Math.floor(100 + Math.random() * 900)}`,
       teacherId: t.id,
       teacherName: t.name,
       startDate,
@@ -71,6 +83,9 @@ export default function LeaveWorkflowView({
     };
 
     onApplyLeave(newRequest);
+    if (onUpdateTeacher) {
+      onUpdateTeacher(t.id, { leaveBalance: t.leaveBalance - 1 });
+    }
     setIsFormOpen(false);
     setReason('');
     alert(`Leave applied successfully on behalf of ${t.name}. Direct to workflow pipeline.`);
@@ -80,9 +95,9 @@ export default function LeaveWorkflowView({
   const handleApprove = (leave: LeaveRequest, approverRole: 'HOD' | 'Principal') => {
     if (approverRole === 'HOD') {
       // Advance to next tier
-      leave.status = 'Pending Principal';
+      const updatedLeave = { ...leave, status: 'Pending Principal' as const };
       alert(`Leave request approved by HOD. Forwarded to Principal for final clearance.`);
-      onApplyLeave({ ...leave }); // trigger update
+      onApplyLeave(updatedLeave); // trigger update with existing id
     } else {
       // Principal approves: final state, execute proxy scheduling!
       
@@ -287,7 +302,7 @@ export default function LeaveWorkflowView({
               <button 
                 id="close-leave-form"
                 onClick={() => setIsFormOpen(false)} 
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-gray-100 cursor-pointer"
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

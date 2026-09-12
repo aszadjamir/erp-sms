@@ -12,24 +12,20 @@ export async function requestNotificationPermission(): Promise<string | null> {
     const supported = await isSupported();
 
     if (!supported) {
-      console.warn('Firebase Cloud Messaging is not supported.');
       return null;
     }
 
     if (!app) {
-      console.error('Firebase app is not initialized.');
       return null;
     }
 
     if (!('serviceWorker' in navigator)) {
-      console.error('Service workers are not supported in this browser.');
       return null;
     }
 
     const permission = await Notification.requestPermission();
 
     if (permission !== 'granted') {
-      console.warn('Notification permission was denied.');
       return null;
     }
 
@@ -64,14 +60,12 @@ export async function requestNotificationPermission(): Promise<string | null> {
     });
 
     if (!token) {
-      console.warn('Firebase notification token was not generated.');
       return null;
     }
 
-    console.log("FCM token generated successfully.");
     return token;
   } catch (error) {
-    console.error('Firebase notification setup failed:', error);
+    if (import.meta.env.DEV) console.error('Firebase notification setup failed:', error);
     return null;
   }
 }
@@ -83,8 +77,6 @@ export async function listenForForegroundMessages(): Promise<void> {
   const messaging = getMessaging(app!);
 
   onMessage(messaging, (payload) => {
-    console.log('Foreground notification received:', payload);
-
     const title =
       payload.notification?.title || 'School Shuffle';
 

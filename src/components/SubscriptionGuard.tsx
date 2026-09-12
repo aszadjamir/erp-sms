@@ -8,8 +8,7 @@ import {
   Clock, 
   AlertCircle,
   ArrowRight,
-  ShieldCheck,
-  GraduationCap
+  ShieldCheck
 } from 'lucide-react';
 
 interface GuardUser {

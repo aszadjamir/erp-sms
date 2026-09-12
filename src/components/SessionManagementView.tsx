@@ -176,7 +176,11 @@ export default function SessionManagementView({
   // Open Form for Creating New Session
   const handleOpenCreateForm = () => {
     if (!isAdmin) return;
-    const newId = `SES00${sessions.length + 1}`;
+    const existing = new Set(sessions.map(s => s.id));
+    let newId: string;
+    do {
+      newId = `SES${Math.floor(100 + Math.random() * 900)}`;
+    } while (existing.has(newId));
     setEditingSession(null);
     setFormCode(newId);
     setFormName('');
@@ -274,12 +278,21 @@ export default function SessionManagementView({
     e.preventDefault();
     if (!isAdmin) return;
 
+    const generateSessionId = () => {
+      const existing = new Set(sessions.map(s => s.id));
+      let id: string;
+      do {
+        id = `SES${Math.floor(100 + Math.random() * 900)}`;
+      } while (existing.has(id));
+      return id;
+    };
+
     const computedMapped = formMappedClasses.length > 0 
       ? formMappedClasses 
       : getClassesBetween(formStartClass, formEndClass);
 
     const sessionData: Session = {
-      id: editingSession ? editingSession.id : `SES${Math.floor(100 + Math.random() * 900)}`,
+      id: editingSession ? editingSession.id : generateSessionId(),
       code: formCode.trim() || undefined,
       name: formName.trim(),
       startTime: formStartTime,
@@ -391,7 +404,11 @@ export default function SessionManagementView({
   // Duplicate Session Handler
   const handleDuplicateSession = (session: Session) => {
     if (!isAdmin) return;
-    const newId = `SES${Math.floor(100 + Math.random() * 900)}`;
+    const existingIds = new Set(sessions.map(s => s.id));
+    let newId: string;
+    do {
+      newId = `SES${Math.floor(100 + Math.random() * 900)}`;
+    } while (existingIds.has(newId));
     const duplicate: Session = {
       ...session,
       id: newId,
@@ -456,7 +473,12 @@ export default function SessionManagementView({
   const handleToggleActiveStatus = (session: Session) => {
     if (!isAdmin) return;
     const nextStatus: 'Active' | 'Inactive' = session.status === 'Active' ? 'Inactive' : 'Active';
-    const updated = sessions.map(s => s.id === session.id ? { ...s, status: nextStatus } : s);
+    const hist = createHistoryRecord(
+      'Status Changed',
+      adminName,
+      `Changed session status from ${session.status} to ${nextStatus}.`
+    );
+    const updated = sessions.map(s => s.id === session.id ? { ...s, status: nextStatus, history: [hist, ...(s.history || [])] } : s);
     onUpdateSessions(updated);
   };
 

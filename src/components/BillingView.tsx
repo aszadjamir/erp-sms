@@ -67,8 +67,8 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
   useEffect(() => {
     if (billingInfo?.subscription_status === 'active' || billingInfo?.subscription_status === 'trialing' || billingInfo?.subscription_status === 'active_trial') {
       setLastTransaction({
-        paymentId: billingInfo.razorpay_customer_id || 'pay_active_member_123',
-        orderId: billingInfo.razorpay_subscription_id || 'order_active_member_456',
+        paymentId: billingInfo.razorpay_customer_id || '',
+        orderId: billingInfo.razorpay_subscription_id || '',
         amount: 199900
       });
     }
@@ -124,7 +124,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
       doc.setFont("Helvetica", "bold");
       doc.text("Receipt Number:", 20, 60);
       doc.setFont("Helvetica", "normal");
-      doc.text(`REC-${paymentId.substring(4, 12).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`, 60, 60);
+      doc.text(`REC-${paymentId.substring(4, 12).toUpperCase()}-${Date.now()}`, 60, 60);
 
       doc.setFont("Helvetica", "bold");
       doc.text("Transaction Status:", 20, 66);
@@ -230,8 +230,8 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
 
       // Save PDF
       doc.save(`Receipt_Premium_${paymentId}.pdf`);
-    } catch (pdfErr) {
-      console.error("Failed to compile or save PDF Receipt:", pdfErr);
+    } catch (_pdfErr) {
+      // PDF generation failed silently
     }
   };
 
@@ -310,8 +310,7 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
       } else {
         setErrorMsg('Billing details unavailable. Please check backend environment logs.');
       }
-    } catch (err: any) {
-      console.error('Error fetching billing status:', err);
+    } catch (_err: any) {
       const storedStatus = localStorage.getItem('school_subscription_status') || 'unsubscribed';
       setBillingInfo({
   success: true,
@@ -335,7 +334,6 @@ export default function BillingView({ currentUser, onSubscriptionActive }: Billi
   
 const handleActivateTrial = async () => {
   try {
-    setLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
 
@@ -346,7 +344,7 @@ const handleActivateTrial = async () => {
 
     localStorage.setItem(
       'school_subscription_status',
-      'trial'
+      'active_trial'
     );
 
     localStorage.setItem(
@@ -362,7 +360,7 @@ const handleActivateTrial = async () => {
     setBillingInfo(previous => ({
       ...previous,
       success: true,
-      subscription_status: 'trial',
+      subscription_status: 'active_trial',
       trial_start: trialStart.toISOString(),
       trial_end: trialEnd.toISOString()
     }));
@@ -370,17 +368,10 @@ const handleActivateTrial = async () => {
     setSuccessMsg(
       'Your 14-day trial has been activated successfully.'
     );
-  } catch (error) {
-    console.error(
-      'Failed to activate trial:',
-      error
-    );
-
+  } catch (_error) {
     setErrorMsg(
       'Failed to activate the free trial.'
     );
-  } finally {
-    setLoading(false);
   }
 };
   // Unified Standard Orders checkout launcher
@@ -422,9 +413,8 @@ const handleActivateTrial = async () => {
       actualAmount = data.amount || amountInPaise;
       currency = data.currency || 'INR';
 
-    } catch (err: any) {
-      console.error('Backend order creation failed:', err);
-      setErrorMsg(err.message || 'Network error connecting to order creation server.');
+    } catch (_err: any) {
+      setErrorMsg('Network error connecting to order creation server.');
       setLoading(false);
       return;
     }
@@ -485,9 +475,8 @@ const handleActivateTrial = async () => {
             } else {
               setErrorMsg(verifyData.error || 'Razorpay HMAC signature verification failed.');
             }
-          } catch (callbackErr: any) {
-            console.error('Callback error processing transaction:', callbackErr);
-            setErrorMsg(callbackErr?.message || 'Error processing payment response signature.');
+          } catch (_callbackErr: any) {
+            setErrorMsg('Error processing payment response signature.');
           } finally {
             setLoading(false);
           }
@@ -511,15 +500,13 @@ const handleActivateTrial = async () => {
       const razorpayObj = new (window as any).Razorpay(options);
 
       razorpayObj.on('payment.failed', function (response: any) {
-        console.error('Payment failed event:', response.error);
         setErrorMsg(`Payment declined: ${response.error?.description || response.error?.reason || 'Transaction failed.'}`);
         setLoading(false);
       });
 
       razorpayObj.open();
 
-    } catch (err: any) {
-      console.error('Error in standard checkout flow:', err);
+    } catch (_err: any) {
       setErrorMsg('Subscription checkout failed to open. Check developer tools console logs.');
       setLoading(false);
     }
@@ -529,16 +516,15 @@ const handleActivateTrial = async () => {
     const status = billingInfo?.subscription_status || 'free_trial';
     
     if (status === 'active' || status === 'trialing' || status === 'active_trial') {
+      const isTrial = status === 'active_trial' || status === 'trialing';
       const renewalDate = billingInfo?.trial_end 
         ? new Date(billingInfo.trial_end)
-        : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+        : new Date(Date.now() + (isTrial ? 14 : 30) * 24 * 60 * 60 * 1000);
       const currentDate = new Date();
       
       const daysLeft = Math.max(0, Math.ceil((renewalDate.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24)));
       
       const nextBilling = renewalDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-
-      const isTrial = status === 'active_trial' || status === 'trialing';
 
       if (isTrial) {
         return {

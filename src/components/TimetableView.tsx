@@ -81,6 +81,11 @@ export default function TimetableView({
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>(teachers[0]?.id || '');
   const sub = computeSchoolSubscription(schoolInfo);
   const isPremium = sub.isPremium;
+
+  // Validate selectedTeacherId; reset to first teacher if it doesn't exist
+  const effectiveSelectedTeacherId = teachers.some(t => t.id === selectedTeacherId)
+    ? selectedTeacherId
+    : (teachers[0]?.id || '');
   
   // Editor modal state
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -106,7 +111,7 @@ export default function TimetableView({
   const [overwriteMode, setOverwriteMode] = useState(false); // true = Overwrite, false = Merge
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const selectedTeacher = teachers.find(t => t.id === selectedTeacherId);
+  const selectedTeacher = teachers.find(t => t.id === effectiveSelectedTeacherId);
 
   // Determine dynamic max period count across active sessions
   const maxPeriods = useMemo(() => {
@@ -237,6 +242,12 @@ export default function TimetableView({
     e.preventDefault();
     if (!selectedTeacher) return;
 
+    // Block save if there are critical conflicts
+    if (liveSlotValidation && !liveSlotValidation.isValid && liveSlotValidation.conflicts.some(c => c.severity === 'Critical')) {
+      alert('Cannot save: This slot has critical conflicts. Please resolve them first.');
+      return;
+    }
+
     // Filter out existing slot if any
     const updatedTimetable = selectedTeacher.timetable.filter(
       entry => !(entry.day === editingDay && entry.period === editingPeriod)
@@ -244,7 +255,7 @@ export default function TimetableView({
 
     // If inputs are not empty, insert the new slot
     if (className.trim() && subject.trim()) {
-      const autoClassSession = getSessionForClass(className.trim(), sessions)?.id;
+        const autoClassSession = !editingSessionId ? getSessionForClass(className.trim(), sessions)?.id : undefined;
       const newEntry: TimetableEntry = {
         day: editingDay,
         period: editingPeriod,
@@ -297,7 +308,12 @@ export default function TimetableView({
       'Tuesday', 'Wednesday', 'Thursday', 'Friday'
     ];
 
+    // Collect periods from Monday's entries to detect conflicts
+    const mondayPeriods = new Set(mondayEntries.map(e => e.period));
+
     remainingDays.forEach(day => {
+      // Remove existing entries for this day that conflict (same period) with Monday
+      clonedTimetable = clonedTimetable.filter(e => !(e.day === day && mondayPeriods.has(e.period)));
       mondayEntries.forEach(entry => {
         clonedTimetable.push({
           ...entry,
@@ -440,8 +456,8 @@ export default function TimetableView({
         return;
       }
 
-      if (isNaN(rawPeriod) || rawPeriod < 1 || rawPeriod > 8) {
-        warnings.push(`Line ${lineNo}: Invalid period "${row[periodKey || '']}". Must be a number 1-8.`);
+      if (isNaN(rawPeriod) || rawPeriod < 1 || rawPeriod > (sessions[0]?.numberOfPeriods || 8)) {
+        warnings.push(`Line ${lineNo}: Invalid period "${row[periodKey || '']}". Must be a number 1-${sessions[0]?.numberOfPeriods || 8}.`);
         return;
       }
 
@@ -628,7 +644,7 @@ export default function TimetableView({
           <label className="text-xs font-bold text-slate-500 uppercase">Select Teacher:</label>
           <select
             id="timetable-teacher-select"
-            value={selectedTeacherId}
+            value={effectiveSelectedTeacherId}
             onChange={(e) => setSelectedTeacherId(e.target.value)}
             className="text-xs font-bold bg-white border border-slate-200 rounded-xl py-2 px-3 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           >
@@ -1158,8 +1174,8 @@ export default function TimetableView({
                     ) : (
                       <>
                         Teacher ID,Day,Period,Class,Subject<br />
-                        {teachers[0]?.id || 'EMP101'},Monday,1,7A,Science<br />
-                        {teachers[1]?.id || 'EMP102'},Tuesday,3,9C,English
+                        {teachers[0]?.id || 'EMP001'},Monday,1,7A,Science<br />
+                        {teachers[1]?.id || 'EMP002'},Tuesday,3,9C,English
                       </>
                     )}
                   </div>
@@ -1168,7 +1184,7 @@ export default function TimetableView({
                     {uploadTab === 'single' ? (
                       `[\n  {"day": "Monday", "period": 1, "className": "7A", "subject": "Science"}\n]`
                     ) : (
-                      `[\n  {"teacherId": "${teachers[0]?.id || 'EMP101'}", "day": "Monday", "period": 1, "className": "7A", "subject": "Science"}\n]`
+                      `[\n  {"teacherId": "${teachers[0]?.id || 'EMP001'}", "day": "Monday", "period": 1, "className": "7A", "subject": "Science"}\n]`
                     )}
                   </div>
                 </div>
@@ -1377,7 +1393,7 @@ export default function TimetableView({
       {isExplainabilityOpen && (
         <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 overflow-y-auto p-4 md:p-8">
           <AIExplainabilityPanel
-            schoolId="SCH_OAKRIDGE"
+            schoolId={schoolInfo?.schoolCode || 'SCH001'}
             onClose={() => setIsExplainabilityOpen(false)}
           />
         </div>

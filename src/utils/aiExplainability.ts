@@ -17,7 +17,7 @@ export function getAIExplainabilityRecords(schoolId: string): AIExplainabilityRe
     try {
       return JSON.parse(storedStr);
     } catch (e) {
-      console.warn("Error parsing AI explainability records:", e);
+      if (import.meta.env.DEV) console.warn("Error parsing AI explainability records:", e);
     }
   }
   return getInitialMockExplainabilityRecords(schoolId);
@@ -133,21 +133,21 @@ function getInitialMockExplainabilityRecords(schoolId: string): AIExplainability
       id: `exp_1_${schoolId}`,
       type: 'TeacherAssignment',
       title: 'Optimized STEM Teacher Load: Class 10A Physics',
-      timestamp: '2026-07-24 09:15 AM',
+      timestamp: new Date().toISOString(),
       administrator: 'Principal Administrator',
       confidenceScore: 96,
       confidenceLevel: 'High',
       confidenceReason: 'Verified 0 schedule collisions, matching subject credentials, and lower daily workload index.',
       teacherDetails: {
-        currentTeacher: 'Mrs. Neha Sharma',
-        recommendedTeacher: 'Mr. Rajesh Verma',
+        currentTeacher: 'Teacher A',
+        recommendedTeacher: 'Teacher B',
         reasons: [
           'Same subject specialization (Physics / Science)',
           'Same academic session (Secondary Session 2)',
           'Same Science Department',
           'Available during Period 4 with zero collisions',
           'Lower daily teaching load today (4 periods vs 7 periods)',
-          'Prevents consecutive teaching burnout for Mrs. Sharma',
+          'Prevents consecutive teaching burnout for Teacher A',
           'Improves school overall timetable health score by +4%'
         ],
         expectedBenefit: 'Reduces teacher burnout, maintains STEM depth, and balances departmental weekly load.'
@@ -161,7 +161,7 @@ function getInitialMockExplainabilityRecords(schoolId: string): AIExplainability
           { label: 'Workload Threshold Checked', verified: true },
           { label: 'Zero Collision Guarantee', verified: true }
         ],
-        output: 'Reallocated Class 10A Physics Period 4 to Mr. Rajesh Verma',
+        output: 'Reallocated Class 10A Physics Period 4 to Teacher B',
         confidence: 96
       },
       status: 'Accepted',
@@ -171,7 +171,7 @@ function getInitialMockExplainabilityRecords(schoolId: string): AIExplainability
       id: `exp_2_${schoolId}`,
       type: 'ClassroomAssignment',
       title: 'Lab Facility Upgrade: Chemistry Practical Class 11A',
-      timestamp: '2026-07-24 10:30 AM',
+      timestamp: new Date().toISOString(),
       administrator: 'Academic Director',
       confidenceScore: 94,
       confidenceLevel: 'High',
@@ -205,7 +205,7 @@ function getInitialMockExplainabilityRecords(schoolId: string): AIExplainability
       id: `exp_3_${schoolId}`,
       type: 'SubjectDistribution',
       title: 'STEM Load Balancing: Shifted Mathematics Period',
-      timestamp: '2026-07-24 11:45 AM',
+      timestamp: new Date().toISOString(),
       administrator: 'Vice Principal',
       confidenceScore: 91,
       confidenceLevel: 'High',
@@ -237,19 +237,19 @@ function getInitialMockExplainabilityRecords(schoolId: string): AIExplainability
     {
       id: `exp_4_${schoolId}`,
       type: 'ProxyAssignment',
-      title: 'Substitute Ranking for Mrs. Neha Sharma (Period 3)',
-      timestamp: '2026-07-24 08:10 AM',
+      title: 'Substitute Ranking for Teacher A (Period 3)',
+      timestamp: new Date().toISOString(),
       administrator: 'System Administrator',
       confidenceScore: 98,
       confidenceLevel: 'High',
-      confidenceReason: 'Candidate #1 (Mr. Rajesh Verma) scored 98% based on exact session, subject, and zero conflict.',
+      confidenceReason: 'Candidate #1 (Teacher B) scored 98% based on exact session, subject, and zero conflict.',
       proxyDetails: {
-        selectedCandidate: 'Mr. Rajesh Verma',
+        selectedCandidate: 'Teacher B',
         selectedScore: 98,
         candidates: [
           {
             rank: 1,
-            name: 'Mr. Rajesh Verma',
+            name: 'Teacher B',
             score: 98,
             checks: {
               sameSession: true,
@@ -265,7 +265,7 @@ function getInitialMockExplainabilityRecords(schoolId: string): AIExplainability
           },
           {
             rank: 2,
-            name: 'Mr. Amit Mishra',
+            name: 'Teacher D',
             score: 86,
             checks: {
               sameSession: true,
@@ -282,7 +282,7 @@ function getInitialMockExplainabilityRecords(schoolId: string): AIExplainability
           },
           {
             rank: 3,
-            name: 'Mrs. Shalini Rao',
+            name: 'Teacher E',
             score: 72,
             checks: {
               sameSession: true,
@@ -307,7 +307,7 @@ function getInitialMockExplainabilityRecords(schoolId: string): AIExplainability
           { label: 'Same Department (Science)', verified: true },
           { label: 'Subject Alignment (Physics)', verified: true }
         ],
-        output: 'Assigned Mr. Rajesh Verma as Proxy for Mrs. Neha Sharma (Class 10A, P3)',
+        output: 'Assigned Teacher B as Proxy for Teacher A (Class 10A, P3)',
         confidence: 98
       },
       status: 'Accepted'
@@ -316,7 +316,7 @@ function getInitialMockExplainabilityRecords(schoolId: string): AIExplainability
       id: `exp_5_${schoolId}`,
       type: 'ConflictRepair',
       title: 'Auto-Repaired Double Booking: Period 3 Teacher Collision',
-      timestamp: '2026-07-24 01:20 PM',
+      timestamp: new Date().toISOString(),
       administrator: 'System Administrator',
       confidenceScore: 95,
       confidenceLevel: 'High',

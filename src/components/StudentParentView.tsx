@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
-  GraduationCap, 
   Calendar, 
   Bell, 
   BookOpen, 
@@ -38,9 +37,10 @@ export default function StudentParentView({
   dateString
 }: StudentParentViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
+  const [showAllNotifications, setShowAllNotifications] = useState(false);
   
   // Filter proxies that belong to today
-  const todaysProxies = proxies.filter(p => p.date === dateString);
+  const todaysProxies = useMemo(() => proxies.filter(p => p.date === dateString), [proxies, dateString]);
 
   // Filter based on class name or subject search
   const filteredProxies = todaysProxies.filter(p => 
@@ -156,7 +156,7 @@ export default function StudentParentView({
             </h3>
 
             <div className="space-y-3.5">
-              {notifications.slice(0, 4).map(n => (
+              {(showAllNotifications ? notifications : notifications.slice(0, 4)).map(n => (
                 <div key={n.id} className="text-xs space-y-1">
                   <span className="text-[9px] font-black text-slate-400 tracking-wider block uppercase">{n.sentAt}</span>
                   <span className="font-bold text-slate-800 block">{n.title}</span>
@@ -164,6 +164,24 @@ export default function StudentParentView({
                   <div className="h-px bg-slate-100 pt-1"></div>
                 </div>
               ))}
+              {!showAllNotifications && notifications.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllNotifications(true)}
+                  className="w-full text-[10px] font-bold text-blue-600 hover:text-blue-800 py-2 text-center cursor-pointer"
+                >
+                  Show All ({notifications.length}) Notifications
+                </button>
+              )}
+              {showAllNotifications && notifications.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllNotifications(false)}
+                  className="w-full text-[10px] font-bold text-slate-500 hover:text-slate-700 py-2 text-center cursor-pointer"
+                >
+                  Show Less
+                </button>
+              )}
               {notifications.length === 0 && (
                 <p className="text-center text-[10px] text-slate-400 py-4">No new school announcements currently available.</p>
               )}
@@ -177,8 +195,7 @@ export default function StudentParentView({
               <div className="flex items-start gap-2 text-slate-650">
                 <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold text-slate-800 block">Main Campus</span>
-                  <span className="text-[10px] text-slate-500">12 Science Park Drive, Tech Hills, CA 94016</span>
+                  <span className="font-bold text-slate-800 block">{schoolName}</span>
                 </div>
               </div>
               <div className="flex items-start gap-2 text-slate-650">

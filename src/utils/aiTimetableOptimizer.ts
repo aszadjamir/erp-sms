@@ -169,7 +169,24 @@ export async function optimizeTimetableWithAI(
         if (targetSession) {
           e.sessionId = targetSession.id;
           if (e.period > targetSession.numberOfPeriods) {
-            e.period = targetSession.numberOfPeriods;
+            // Check if the target period is already occupied by this teacher on the same day
+            const occupiedAtTarget = t.timetable.some(
+              other => other !== e && other.day === e.day && other.period === targetSession.numberOfPeriods
+            );
+            if (!occupiedAtTarget) {
+              e.period = targetSession.numberOfPeriods;
+            } else {
+              // Find the highest available period within the session boundary
+              for (let p = targetSession.numberOfPeriods; p >= 1; p--) {
+                const occupied = t.timetable.some(
+                  other => other !== e && other.day === e.day && other.period === p
+                );
+                if (!occupied) {
+                  e.period = p;
+                  break;
+                }
+              }
+            }
           }
         }
       }
@@ -205,7 +222,10 @@ export async function optimizeTimetableWithAI(
           // Find an alternative empty period on the same day or week
           const entryToMove = t.timetable[pIdx];
           const occupiedPeriodsOnDay = new Set(t.timetable.filter(e => e.day === unavail.day).map(e => e.period));
-          let freeP = [1, 2, 3, 4, 6, 7, 8].find(p => !occupiedPeriodsOnDay.has(p) && p !== unavail.period);
+          const entrySession = getSessionForClass(entryToMove.className, sessions);
+          const maxPeriods = entrySession?.numberOfPeriods || 8;
+          const freePeriodCandidates = Array.from({ length: maxPeriods }, (_, i) => i + 1);
+          let freeP = freePeriodCandidates.find(p => !occupiedPeriodsOnDay.has(p) && p !== unavail.period);
           if (freeP) {
             entryToMove.period = freeP;
           }
@@ -245,8 +265,8 @@ export async function optimizeTimetableWithAI(
     }
   });
 
-  const workloadImprovement = Math.max(5, Math.min(35, Math.round(((healthAfter - healthBefore) * 1.2) + 12)));
-  const idleReduction = Math.max(10, Math.min(45, idleBefore.totalIdleGaps > 0 ? Math.round(((idleBefore.totalIdleGaps - idleAfter.totalIdleGaps) / idleBefore.totalIdleGaps) * 100) : 25));
+  const workloadImprovement = Math.min(35, Math.round(((healthAfter - healthBefore) * 1.2) + 12));
+  const idleReduction = idleBefore.totalIdleGaps > 0 ? Math.min(45, Math.round(((idleBefore.totalIdleGaps - idleAfter.totalIdleGaps) / idleBefore.totalIdleGaps) * 100)) : 0;
   const aiScore = Math.min(100, Math.round((healthAfter * 0.5) + (distAfter * 0.3) + (idleAfter.idleReductionScore * 0.2)));
 
   const proposedSchedules: ProposedTeacherSchedule[] = clonedTeachers.map(t => ({
@@ -263,7 +283,7 @@ export async function optimizeTimetableWithAI(
     healthScoreBefore: healthBefore,
     healthScoreAfter: healthAfter,
     optimizationScore: aiScore,
-    conflictsRemovedCount: Math.max(resolvedConflicts, auditBefore.summary.totalConflicts - auditAfter.summary.totalConflicts),
+    conflictsRemovedCount: resolvedConflicts,
     workloadImprovementPct: workloadImprovement,
     classroomUtilizationPct: utilAfter,
     idleTimeReductionPct: idleReduction,
@@ -286,8 +306,13 @@ export function saveVersionHistory(
   adminName: string
 ): TimetableVersionHistory[] {
   const historyKey = `timetable_history_${schoolId}`;
-  const existingStr = localStorage.getItem(historyKey);
-  const history: TimetableVersionHistory[] = existingStr ? JSON.parse(existingStr) : [];
+  let history: TimetableVersionHistory[] = [];
+  try {
+    const existingStr = localStorage.getItem(historyKey);
+    history = existingStr ? JSON.parse(existingStr) : [];
+  } catch {
+    history = [];
+  }
 
   const newVersion: TimetableVersionHistory = {
     id: report.id,
@@ -302,7 +327,11 @@ export function saveVersionHistory(
   };
 
   history.unshift(newVersion);
-  localStorage.setItem(historyKey, JSON.stringify(history));
+  try {
+    localStorage.setItem(historyKey, JSON.stringify(history));
+  } catch {
+    // Silently ignore storage failures (e.g. quota exceeded, non-browser env)
+  }
   return history;
 }
 
@@ -311,6 +340,10 @@ export function saveVersionHistory(
  */
 export function getVersionHistory(schoolId: string): TimetableVersionHistory[] {
   const historyKey = `timetable_history_${schoolId}`;
-  const existingStr = localStorage.getItem(historyKey);
-  return existingStr ? JSON.parse(existingStr) : [];
+  try {
+    const existingStr = localStorage.getItem(historyKey);
+    return existingStr ? JSON.parse(existingStr) : [];
+  } catch {
+    return [];
+  }
 }
