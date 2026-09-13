@@ -40,7 +40,7 @@ export default function WebsiteLayout() {
   ];
 
   return (
-    <div className="min-h-screen bg-transparent flex flex-col font-sans text-white antialiased selection:bg-indigo-500/30 selection:text-white relative">
+    <div className="website-layout min-h-screen bg-transparent flex flex-col font-sans text-white antialiased selection:bg-indigo-500/30 selection:text-white relative">
       <QoreBackground showGridLines={true} showFade={false} showBlueAccent={false} videoName="galaxy" />
       <ScrollProgress />
 

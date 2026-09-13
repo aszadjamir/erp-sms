@@ -17,17 +17,17 @@ export default function Privacy() {
         {/* Header */}
         <FadeInUp>
           <div className="space-y-4 text-center border-b border-white/10 pb-8">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[12px] font-semibold rounded-full">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold rounded-full">
               <ShieldCheck className="w-4 h-4" /> Data Security & Compliance
             </div>
             <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">Privacy Policy</h1>
-            <p className="text-[12px] text-gray-300 font-mono">Effective Date: July 25, 2026 &bull; Last Updated: July 2026</p>
+            <p className="text-xs text-gray-300 font-mono">Effective Date: July 25, 2026 &bull; Last Updated: July 2026</p>
           </div>
         </FadeInUp>
 
         {/* Intro */}
         <FadeInUp delay={0.1}>
-          <div className="bg-white/[0.06] backdrop-blur-xl border border-white/10 rounded-xl p-6 text-[13px] text-gray-400 leading-relaxed space-y-2">
+          <div className="bg-white/[0.06] backdrop-blur-xl border border-white/10 rounded-xl p-6 text-sm text-gray-300 leading-relaxed space-y-2">
             <p className="font-semibold text-white text-[14px]">Our Commitment to Educational Privacy</p>
             <p>
               At <strong className="text-white">SchoolShuffle</strong> (accessible at schoolshuffle.com), we understand the critical sensitivity of educational records, teacher personal information, student directories, and institutional data.
@@ -36,7 +36,7 @@ export default function Privacy() {
         </FadeInUp>
 
         {/* Sections */}
-        <div className="space-y-8 text-[13px] sm:text-[14px] text-gray-400 leading-relaxed">
+        <div className="space-y-8 text-sm sm:text-[14px] text-gray-300 leading-relaxed">
           {[
             { icon: Database, title: '1. Information Collected', content: 'To provide automated substitute teacher allocation, timetable management, and school administration, SchoolShuffle collects teacher & staff data, student & parent data, school information, and login credentials.' },
             { icon: FileText, title: '2. How Information is Used', content: 'Collected information is strictly utilized to operate and improve the SchoolShuffle platform for calculating substitute assignments, processing leave requests, sending notifications, and generating reports.' },
@@ -55,7 +55,7 @@ export default function Privacy() {
             </FadeInUp>
           ))}
 
-          <div className="pt-4 border-t border-white/10 text-[12px] text-gray-300">
+          <div className="pt-4 border-t border-white/10 text-xs text-gray-300">
             <p>For questions, contact <a href="mailto:privacy@schoolshuffle.com" className="text-indigo-400 underline font-mono">privacy@schoolshuffle.com</a>.</p>
           </div>
         </div>

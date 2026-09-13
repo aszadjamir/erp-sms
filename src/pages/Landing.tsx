@@ -78,7 +78,7 @@ export default function Landing() {
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
               </span>
-              <span className="text-[12px] font-medium text-gray-400 tracking-wide">AI-Powered School Management Platform</span>
+              <span className="text-xs font-medium text-gray-300 tracking-wide">AI-Powered School Management Platform</span>
             </div>
           </FadeInUp>
 
@@ -90,7 +90,7 @@ export default function Landing() {
           </FadeInUp>
 
           <FadeInUp delay={0.28}>
-            <p className="text-[17px] sm:text-lg text-gray-500 max-w-2xl mx-auto leading-relaxed mb-10 font-normal">
+            <p className="text-[17px] sm:text-lg text-gray-300 max-w-2xl mx-auto leading-relaxed mb-10 font-normal">
               SchoolShuffle eliminates the daily chaos of teacher absences by automating substitute allocation, timetabling, and academic operations for K-12 institutions.
             </p>
           </FadeInUp>
@@ -123,7 +123,7 @@ export default function Landing() {
               ].map((s) => (
                 <div key={s.label} className="text-center">
                   <div className="text-2xl font-bold text-white tracking-tight">{s.value}</div>
-                  <div className="text-[12px] text-gray-600 mt-0.5 font-medium">{s.label}</div>
+                  <div className="text-xs text-gray-300 mt-0.5 font-medium">{s.label}</div>
                 </div>
               ))}
             </div>
@@ -149,13 +149,13 @@ export default function Landing() {
         <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10">
           <FadeInUp>
             <div className="text-center max-w-2xl mx-auto mb-14">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.05] border border-white/10 text-[11px] font-medium text-gray-400 mb-5">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.05] border border-white/10 text-xs font-medium text-gray-300 mb-5">
                 <Cpu className="w-3 h-3 text-indigo-400" /> Technology
               </span>
               <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white mb-3">
                 Built on intelligent automation
               </h2>
-              <p className="text-[15px] text-gray-500 leading-relaxed">
+              <p className="text-[15px] text-gray-300 leading-relaxed">
                 Our AI engine processes schedules, constraints, and rules to generate conflict-free assignments instantly.
               </p>
             </div>
@@ -170,7 +170,7 @@ export default function Landing() {
                       <feat.icon className="w-5 h-5 text-indigo-400" />
                     </div>
                     <h3 className="text-[16px] font-semibold text-white mb-2">{feat.title}</h3>
-                    <p className="text-[13px] text-gray-500 leading-relaxed">{feat.desc}</p>
+                    <p className="text-sm text-gray-300 leading-relaxed">{feat.desc}</p>
                   </div>
                 </TiltCard>
               </StaggerItem>
@@ -185,16 +185,16 @@ export default function Landing() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
             <SlideInLeft>
               <div className="space-y-5">
-                <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-indigo-400">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-indigo-400">
                   <Building2 className="w-3.5 h-3.5" /> Platform Overview
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
                   What is SchoolShuffle?
                 </h2>
-                <p className="text-[15px] text-gray-500 leading-relaxed">
+                <p className="text-[15px] text-gray-300 leading-relaxed">
                   An all-in-one EdTech platform designed to eliminate morning administrative chaos in primary and secondary schools.
                 </p>
-                <p className="text-[15px] text-gray-500 leading-relaxed">
+                <p className="text-[15px] text-gray-300 leading-relaxed">
                   We automate teacher absence tracking, calculate fair substitute assignments based on workload constraints, and manage school sessions seamlessly.
                 </p>
 
@@ -205,7 +205,7 @@ export default function Landing() {
                   ].map(s => (
                     <div key={s.l} className="p-4 bg-white/[0.08] border border-white/[0.08] rounded-xl">
                       <div className="text-2xl font-bold gradient-text">{s.v}</div>
-                      <p className="text-[12px] text-gray-500 mt-1">{s.l}</p>
+                      <p className="text-xs text-gray-300 mt-1">{s.l}</p>
                     </div>
                   ))}
                 </div>
@@ -231,7 +231,7 @@ export default function Landing() {
                       whileInView={{ opacity: 1, x: 0 }}
                       viewport={{ once: true }}
                       transition={{ delay: idx * 0.08, duration: 0.45 }}
-                      className="flex items-start gap-3 text-[13px] text-gray-400"
+                      className="flex items-start gap-3 text-sm text-gray-300"
                     >
                       <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                       <span>{item}</span>
@@ -251,13 +251,13 @@ export default function Landing() {
         <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10">
           <FadeInUp>
             <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/12 border border-rose-500/24 text-[11px] font-semibold text-rose-400 uppercase tracking-widest">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/12 border border-rose-500/24 text-xs font-semibold text-rose-400 uppercase tracking-widest">
                 The Challenge
               </span>
               <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
                 Problems schools face daily
               </h2>
-              <p className="text-[14px] text-gray-500">
+              <p className="text-[14px] text-gray-300">
                 Managing unscheduled absences manually creates ripple effects that disrupt learning and strain resources.
               </p>
             </div>
@@ -273,7 +273,7 @@ export default function Landing() {
                       <Icon className="w-4.5 h-4.5" style={{ width: 18, height: 18 }} />
                     </div>
                     <h3 className="text-[14px] font-semibold text-white mb-2">{prob.title}</h3>
-                    <p className="text-[13px] text-gray-500 leading-relaxed">{prob.desc}</p>
+                    <p className="text-sm text-gray-300 leading-relaxed">{prob.desc}</p>
                   </div>
                 </StaggerItem>
               );
@@ -288,20 +288,20 @@ export default function Landing() {
           <FadeInUp>
             <div className="bg-white/[0.08] border border-white/[0.09] rounded-2xl p-9 sm:p-12 flex flex-col md:flex-row items-start md:items-center gap-10">
               <div className="space-y-4 flex-1">
-                <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-indigo-400">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-indigo-400">
                   <Target className="w-3.5 h-3.5 text-amber-400" /> Our Mission
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
                   Transforming school operations through intelligent automation
                 </h2>
-                <p className="text-[14px] text-gray-500 leading-relaxed max-w-xl">
+                <p className="text-[14px] text-gray-300 leading-relaxed max-w-xl">
                   We empower educators to focus on teaching by handling all operational coordination — from absence detection to classroom coverage — with zero manual effort.
                 </p>
               </div>
               <div className="shrink-0 bg-white/[0.08] border border-white/[0.08] p-7 rounded-xl text-center space-y-2 min-w-[160px]">
                 <Award className="w-8 h-8 text-amber-400 mx-auto" />
-                <p className="text-[13px] font-semibold text-white">Trusted K-12</p>
-                <p className="text-[11px] text-gray-600">Architecture</p>
+                <p className="text-sm font-semibold text-white">Trusted K-12</p>
+                <p className="text-xs text-gray-300">Architecture</p>
               </div>
             </div>
           </FadeInUp>
@@ -315,13 +315,13 @@ export default function Landing() {
         <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10">
           <FadeInUp>
             <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.08] border border-white/10 text-[11px] font-semibold text-gray-400 uppercase tracking-widest">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.08] border border-white/10 text-xs font-semibold text-gray-300 uppercase tracking-widest">
                 Why SchoolShuffle
               </span>
               <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
                 Built for school leaders
               </h2>
-              <p className="text-[14px] text-gray-500">
+              <p className="text-[14px] text-gray-300">
                 Purpose-built for principals, department heads, and academic administrators.
               </p>
             </div>
@@ -338,7 +338,7 @@ export default function Landing() {
                         <Icon className="w-4 h-4" />
                       </div>
                       <h3 className="text-[14px] font-semibold text-white mb-2">{b.title}</h3>
-                      <p className="text-[13px] text-gray-500 leading-relaxed">{b.desc}</p>
+                      <p className="text-sm text-gray-300 leading-relaxed">{b.desc}</p>
                     </div>
                   </TiltCard>
                 </StaggerItem>
@@ -356,7 +356,7 @@ export default function Landing() {
               <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
                 Ready to automate your school?
               </h2>
-              <p className="text-[15px] text-gray-500 max-w-xl mx-auto leading-relaxed">
+              <p className="text-[15px] text-gray-300 max-w-xl mx-auto leading-relaxed">
                 Join schools using SchoolShuffle to eliminate manual proxy allocation and streamline daily operations.
               </p>
               <div className="flex flex-wrap justify-center gap-3 pt-2">

@@ -154,7 +154,7 @@ export default function Features() {
         <ParticleField count={40} />
         <div className="text-center max-w-3xl mx-auto space-y-6 relative z-10">
           <FadeInUp>
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[12px] font-semibold rounded-full">
+            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-xs font-semibold rounded-full">
               <Sparkles className="w-4 h-4" /> Platform Capabilities
             </span>
           </FadeInUp>
@@ -166,7 +166,7 @@ export default function Features() {
           </FadeInUp>
 
           <FadeInUp delay={0.2}>
-            <p className="text-[15px] text-gray-400 max-w-2xl mx-auto leading-relaxed">
+            <p className="text-[15px] text-gray-300 max-w-2xl mx-auto leading-relaxed">
               SchoolShuffle equips schools with automated substitute allocation, teacher absence tracking, real-time alerts, and comprehensive operational dashboards.
             </p>
           </FadeInUp>
@@ -183,10 +183,10 @@ export default function Features() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveCategory(tab.id as any)}
-                  className={`px-4 py-2 text-[13px] font-medium rounded-lg transition-all cursor-pointer ${
+                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-all cursor-pointer ${
                     activeCategory === tab.id
                       ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white'
-                      : 'bg-white/[0.06] backdrop-blur-xl border border-white/10 text-gray-400 hover:text-white hover:border-white/20'
+                      : 'bg-white/[0.06] backdrop-blur-xl border border-white/10 text-gray-300 hover:text-white hover:border-white/20'
                   }`}
                 >
                   {tab.label}
@@ -211,7 +211,7 @@ export default function Features() {
                         <div className="w-10 h-10 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 rounded-lg flex items-center justify-center">
                           <Icon className="w-5 h-5" />
                         </div>
-                        <span className="text-[11px] font-medium uppercase tracking-wider bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2.5 py-1 rounded-md">
+                        <span className="text-xs font-medium uppercase tracking-wider bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2.5 py-1 rounded-md">
                           {feat.badge}
                         </span>
                       </div>
@@ -220,18 +220,18 @@ export default function Features() {
                         <h2 className="text-[15px] font-semibold text-white">
                           {feat.title}
                         </h2>
-                        <p className="text-[13px] font-medium text-gray-400">
+                        <p className="text-sm font-medium text-gray-300">
                           {feat.headline}
                         </p>
                       </div>
 
-                      <p className="text-[13px] text-gray-400 leading-relaxed">
+                      <p className="text-sm text-gray-300 leading-relaxed">
                         {feat.description}
                       </p>
 
                       <div className="pt-3 border-t border-white/10 space-y-2">
                         {feat.highlights.map((item, idx) => (
-                          <div key={idx} className="flex items-start gap-2 text-[12px] font-medium text-gray-400">
+                          <div key={idx} className="flex items-start gap-2 text-xs font-medium text-gray-300">
                             <CheckCircle2 className="w-3.5 h-3.5 text-indigo-400 shrink-0 mt-0.5" />
                             <span>{item}</span>
                           </div>
@@ -242,7 +242,7 @@ export default function Features() {
                     <div className="pt-3 border-t border-white/10">
                       <Link
                         to="/contact"
-                        className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-indigo-400 hover:text-indigo-300 transition-colors duration-200 group"
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-400 hover:text-indigo-300 transition-colors duration-200 group"
                       >
                         Request Demo <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform duration-200" />
                       </Link>
@@ -265,20 +265,20 @@ export default function Features() {
             <div className="relative bg-white/[0.06] backdrop-blur-xl border border-white/10 rounded-2xl p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-3 gap-8 items-center">
               <GlowOrb className="absolute -top-20 -right-20 w-60 h-60" color="indigo" />
               <div className="space-y-3 lg:col-span-2 relative">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2.5 py-0.5 rounded-md">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2.5 py-0.5 rounded-md">
                   <ShieldCheck className="w-3.5 h-3.5" /> Enterprise Security
                 </span>
                 <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
                   Built on High-Availability Cloud & Firebase Security Rules
                 </h3>
-                <p className="text-[13px] text-gray-400 leading-relaxed">
+                <p className="text-sm text-gray-300 leading-relaxed">
                   SchoolShuffle enforces encrypted multi-tenant data storage, AES-256 backup protocols, and strict Firebase Firestore security rules ensuring total data protection.
                 </p>
               </div>
               <div className="flex justify-start lg:justify-end relative">
                 <Link
                   to="/pricing"
-                  className="px-5 py-2.5 text-[13px] font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 rounded-lg transition-all btn-press hover:shadow-lg hover:shadow-indigo-500/25"
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 rounded-lg transition-all btn-press hover:shadow-lg hover:shadow-indigo-500/25"
                 >
                   View Pricing
                 </Link>

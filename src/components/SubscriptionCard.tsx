@@ -83,7 +83,7 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
                 {sub.plan === 'Premium' ? 'Premium Plan' : sub.trialActive ? 'Free Trial Active' : 'Free Plan'}
               </span>
             </div>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">
+            <p className="text-xs text-slate-700 font-medium mt-0.5">
               Multi-Tenant Subscription Ledger • {schoolInfo?.name || 'School Tenant'}
             </p>
           </div>
@@ -99,25 +99,25 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
       {/* Grid of Key Metrics */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
         <div>
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Current Plan</span>
+          <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">Current Plan</span>
           <span className="text-sm font-black text-slate-800 mt-0.5 block">{sub.plan}</span>
         </div>
         <div>
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Trial Status</span>
+          <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">Trial Status</span>
           <span className={`text-sm font-black mt-0.5 block ${
-            sub.trialActive ? 'text-blue-600' : sub.trialUsed ? 'text-slate-500' : 'text-emerald-600'
+            sub.trialActive ? 'text-blue-600' : sub.trialUsed ? 'text-slate-700' : 'text-emerald-600'
           }`}>
             {trialStatusText}
           </span>
         </div>
         <div>
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Remaining Trial Days</span>
+          <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">Remaining Trial Days</span>
           <span className="text-sm font-black text-slate-800 mt-0.5 block font-mono">
             {sub.remainingTrialDays} {sub.remainingTrialDays === 1 ? 'Day' : 'Days'}
           </span>
         </div>
         <div>
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Expiry Date</span>
+          <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">Expiry Date</span>
           <span className="text-sm font-black text-slate-800 mt-0.5 block font-mono">
             {expiryFormatted}
           </span>
@@ -135,11 +135,11 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
               <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${
                 sub.isPremium
                   ? 'bg-emerald-100 text-emerald-700 border-emerald-300'
-                  : 'bg-slate-100 text-slate-400 border-slate-300'
+                  : 'bg-slate-100 text-slate-600 border-slate-300'
               }`}>
                 <Check className="w-2.5 h-2.5 stroke-[3]" />
               </div>
-              <span className={sub.isPremium ? 'text-slate-800 font-bold' : 'text-slate-500'}>{f}</span>
+              <span className={sub.isPremium ? 'text-slate-800 font-bold' : 'text-slate-700'}>{f}</span>
             </div>
           ))}
         </div>

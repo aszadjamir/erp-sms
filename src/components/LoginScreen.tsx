@@ -390,11 +390,11 @@ export default function LoginScreen({ onLoginSuccess, currentUser }: LoginScreen
       }
 
       setSuccess('Sign-in successful! Welcome back.');
-        setTimeout(() => {
-        localStorage.removeItem('school_logged_user');
-        localStorage.setItem('school_logged_user', JSON.stringify(user));
-        onLoginSuccess(user);
-      }, 1000);
+      localStorage.removeItem('school_logged_user');
+      localStorage.setItem('school_logged_user', JSON.stringify(user));
+      // onLoginSuccess removed — subscribeToAuthChanges in App.tsx already
+      // calls setCurrentUser via onSnapshot when Firebase auth state changes.
+      // Calling it here causes a double-setCurrentUser race that blanks the screen.
     } catch (err: any) {
       const errMsg = (err.message || err.code || String(err)).toLowerCase();
       const isUserNotFound = errMsg.includes('user-not-found') || errMsg.includes('no account exists') || errMsg.includes('user not found');
@@ -471,11 +471,9 @@ export default function LoginScreen({ onLoginSuccess, currentUser }: LoginScreen
         localStorage.removeItem('school_remembered_email');
       }
 
-      setTimeout(() => {
-        localStorage.removeItem('school_logged_user');
-        localStorage.setItem('school_logged_user', JSON.stringify(user));
-        onLoginSuccess(user);
-      }, 1200);
+      localStorage.removeItem('school_logged_user');
+      localStorage.setItem('school_logged_user', JSON.stringify(user));
+      // onLoginSuccess removed — subscribeToAuthChanges handles setCurrentUser
     } catch (err: any) {
       setError(err.message || 'Auto-provisioning failed. Please sign up or contact support.');
     } finally {
@@ -572,16 +570,12 @@ if (signupRole === 'Administrator') {
 
   setSuccess(`Registration successful! Joined school portal as ${signupRole}.`);
 
-  setTimeout(() => {
-    localStorage.removeItem("school_logged_user");
-    localStorage.setItem(
-      "school_logged_user",
-      JSON.stringify(registeredUser)
-    );
-
-    onLoginSuccess(registeredUser);
-
-  }, 1200);
+  localStorage.removeItem("school_logged_user");
+  localStorage.setItem(
+    "school_logged_user",
+    JSON.stringify(registeredUser)
+  );
+  // onLoginSuccess removed — subscribeToAuthChanges handles setCurrentUser
 }
     } catch (err: any) {
       setError(err.message || 'Registration failed. Try again.');
@@ -639,11 +633,9 @@ if (signupRole === 'Administrator') {
         schoolId: school.schoolId
       };
 
-      setTimeout(() => {
-        localStorage.removeItem('school_logged_user');
-        localStorage.setItem('school_logged_user', JSON.stringify(updatedUser));
-        onLoginSuccess(updatedUser);
-      }, 1500);
+      localStorage.removeItem('school_logged_user');
+      localStorage.setItem('school_logged_user', JSON.stringify(updatedUser));
+      // onLoginSuccess removed — subscribeToAuthChanges handles setCurrentUser
 
     } catch (err: any) {
       setError(err.message || 'Onboarding failed. Please try again.');

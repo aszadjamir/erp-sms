@@ -159,12 +159,9 @@ export const createSchool = async (
     // 1. Create School document in Firestore using code as Document ID
     await withTimeout(setDoc(doc(db, 'schools', schoolId), newSchool));
     
-    // 2. Seed initial collection tables for this school in Firestore
+    // 2. Seed only the session structure and default rules for the school
     const batchPromises = [
       ...INITIAL_SESSIONS.map(s => setDoc(doc(db!, 'schools', schoolId, 'sessions', s.id), s)),
-      ...INITIAL_TEACHERS.map(t => setDoc(doc(db!, 'schools', schoolId, 'teachers', t.id), t)),
-      ...INITIAL_LEAVES.map(l => setDoc(doc(db!, 'schools', schoolId, 'leaves', l.id), l)),
-      ...INITIAL_PROXIES.map(p => setDoc(doc(db!, 'schools', schoolId, 'proxies', p.id), p)),
       setDoc(doc(db, 'schools', schoolId, 'settings', 'rules'), INITIAL_RULES)
     ];
     await withTimeout(Promise.all(batchPromises), 25000);

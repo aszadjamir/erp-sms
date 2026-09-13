@@ -17,17 +17,17 @@ export default function Terms() {
         {/* Header */}
         <FadeInUp>
           <div className="space-y-4 text-center border-b border-white/10 pb-8">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[12px] font-semibold rounded-full">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold rounded-full">
               <Scale className="w-4 h-4" /> Legal Framework
             </div>
             <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">Terms & Conditions</h1>
-            <p className="text-[12px] text-gray-300 font-mono">Effective Date: July 25, 2026 &bull; Last Updated: July 2026</p>
+            <p className="text-xs text-gray-300 font-mono">Effective Date: July 25, 2026 &bull; Last Updated: July 2026</p>
           </div>
         </FadeInUp>
 
         {/* Intro */}
         <FadeInUp delay={0.1}>
-          <div className="bg-white/[0.06] backdrop-blur-xl border border-white/10 rounded-xl p-6 text-[13px] text-gray-400 leading-relaxed space-y-2">
+          <div className="bg-white/[0.06] backdrop-blur-xl border border-white/10 rounded-xl p-6 text-sm text-gray-300 leading-relaxed space-y-2">
             <p className="font-semibold text-white text-[14px]">Welcome to SchoolShuffle</p>
             <p>
               These Terms & Conditions govern your access to and use of the <strong className="text-white">SchoolShuffle</strong> software-as-a-service platform, website, mobile interfaces, and associated ERP applications.
@@ -36,7 +36,7 @@ export default function Terms() {
         </FadeInUp>
 
         {/* Sections */}
-        <div className="space-y-8 text-[13px] sm:text-[14px] text-gray-400 leading-relaxed">
+        <div className="space-y-8 text-sm sm:text-[14px] text-gray-300 leading-relaxed">
           {[
             { icon: FileCheck, title: '1. User Responsibilities', content: 'Provide accurate school information, maintain credential confidentiality, promptly notify support of security breaches, and ensure roster data complies with local regulations.' },
             { icon: ShieldAlert, title: '2. Account Rules & Roles', content: 'School Admin has full tenant control. Teacher accounts access timetables and leave pipelines. Student & Parent accounts have read-only access to schedules and announcements.' },
@@ -55,7 +55,7 @@ export default function Terms() {
             </FadeInUp>
           ))}
 
-          <div className="pt-4 border-t border-white/10 text-[12px] text-gray-300">
+          <div className="pt-4 border-t border-white/10 text-xs text-gray-300">
             <p>For questions, contact <a href="mailto:legal@schoolshuffle.com" className="text-indigo-400 underline font-mono">legal@schoolshuffle.com</a>.</p>
           </div>
         </div>

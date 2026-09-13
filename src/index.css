@@ -482,12 +482,12 @@
     margin-top: -20vw;
   }
 }
-/* Readability over the animated galaxy backdrop. */
-.text-gray-600 { color: #cbd5e1 !important; }
-.text-gray-500 { color: #dbe4f0 !important; }
-.text-gray-400 { color: #e8eef8 !important; }
-.text-slate-500 { color: #cbd5e1 !important; }
-.text-slate-400 { color: #dbe4f0 !important; }
+/* Readability over the animated galaxy backdrop — scoped to marketing/website pages only. */
+.website-layout .text-gray-600 { color: #cbd5e1 !important; }
+.website-layout .text-gray-500 { color: #dbe4f0 !important; }
+.website-layout .text-gray-400 { color: #e8eef8 !important; }
+.website-layout .text-slate-500 { color: #cbd5e1 !important; }
+.website-layout .text-slate-400 { color: #dbe4f0 !important; }
 .portfolio-background ~ * p,
 .portfolio-background ~ * li,
 .portfolio-background ~ * h1,

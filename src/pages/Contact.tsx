@@ -50,7 +50,7 @@ export default function Contact() {
       {/* Header */}
       <section className="relative max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 pt-24 sm:pt-32 lg:pt-40 pb-16 text-center space-y-4">
         <FadeInUp>
-          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[12px] font-semibold rounded-full">
+          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-xs font-semibold rounded-full">
             <MessageSquare className="w-4 h-4" /> Demo & Support Desk
           </span>
         </FadeInUp>
@@ -62,7 +62,7 @@ export default function Contact() {
         </FadeInUp>
 
         <FadeInUp delay={0.2}>
-          <p className="text-[15px] text-gray-400 max-w-2xl mx-auto leading-relaxed">
+          <p className="text-[15px] text-gray-300 max-w-2xl mx-auto leading-relaxed">
             Have questions about automating substitute allocations, setting up multi-school sessions, or scheduling a live demo? Our team is ready to help.
           </p>
         </FadeInUp>
@@ -85,18 +85,18 @@ export default function Contact() {
                     <img src="/logo.png" alt="SchoolShuffle" className="w-9 h-9 rounded-lg object-contain" />
                     <div>
                       <h2 className="text-lg font-bold tracking-tight">SchoolShuffle Inc.</h2>
-                      <p className="text-[11px] font-medium text-gray-300 uppercase tracking-wider">Corporate Contact</p>
+                      <p className="text-xs font-medium text-gray-300 uppercase tracking-wider">Corporate Contact</p>
                     </div>
                   </div>
 
-                  <div className="space-y-5 pt-2 border-t border-white/10 text-[13px]">
+                  <div className="space-y-5 pt-2 border-t border-white/10 text-sm">
 
                     <div className="flex items-start gap-3">
                       <Mail className="w-4.5 h-4.5 text-gray-300 shrink-0 mt-0.5" />
                       <div>
                         <p className="font-semibold text-white">Email</p>
-                        <p className="text-gray-400 font-mono">support@schoolshuffle.com</p>
-                        <p className="text-gray-400 font-mono">aszadjamir111@gmail.com</p>
+                        <p className="text-gray-300 font-mono">support@schoolshuffle.com</p>
+                        <p className="text-gray-300 font-mono">aszadjamir111@gmail.com</p>
                       </div>
                     </div>
 
@@ -104,8 +104,8 @@ export default function Contact() {
                       <Phone className="w-4.5 h-4.5 text-gray-300 shrink-0 mt-0.5" />
                       <div>
                         <p className="font-semibold text-white">Phone</p>
-                        <p className="text-gray-400 font-mono">+91 7439669046</p>
-                        <p className="text-gray-400 font-mono">+91 6395409734</p>
+                        <p className="text-gray-300 font-mono">+91 7439669046</p>
+                        <p className="text-gray-300 font-mono">+91 6395409734</p>
                       </div>
                     </div>
 
@@ -113,8 +113,8 @@ export default function Contact() {
                       <MapPin className="w-4.5 h-4.5 text-gray-300 shrink-0 mt-0.5" />
                       <div>
                         <p className="font-semibold text-white">Headquarters</p>
-                        <p className="text-gray-400">Garulia main road</p>
-                        <p className="text-gray-400">Kolkata, West Bengal 743133 India</p>
+                        <p className="text-gray-300">Garulia main road</p>
+                        <p className="text-gray-300">Kolkata, West Bengal 743133 India</p>
                       </div>
                     </div>
 
@@ -122,8 +122,8 @@ export default function Contact() {
                       <Clock className="w-4.5 h-4.5 text-gray-300 shrink-0 mt-0.5" />
                       <div>
                         <p className="font-semibold text-white">Hours</p>
-                        <p className="text-gray-400">Monday - Friday: 8:00 AM - 6:00 PM IST</p>
-                        <p className="text-gray-300 text-[11px]">24/7 Critical System Monitoring</p>
+                        <p className="text-gray-300">Monday - Friday: 8:00 AM - 6:00 PM IST</p>
+                        <p className="text-gray-300 text-xs">24/7 Critical System Monitoring</p>
                       </div>
                     </div>
 
@@ -135,10 +135,10 @@ export default function Contact() {
             {/* Quick Guarantees */}
             <SlideInLeft delay={0.2}>
               <div className="bg-white/[0.06] backdrop-blur-xl border border-white/10 rounded-2xl p-6 space-y-3">
-                <h3 className="text-[12px] font-semibold uppercase tracking-wider flex items-center gap-2 text-white">
+                <h3 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-2 text-white">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Why Request a Demo?
                 </h3>
-                <ul className="space-y-2 text-[13px] font-medium text-gray-400">
+                <ul className="space-y-2 text-sm font-medium text-gray-300">
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                     <span>Personalized walkthrough customized to your school timetable.</span>
@@ -168,7 +168,7 @@ export default function Contact() {
                         <CheckCircle2 className="w-8 h-8" />
                       </div>
                       <h3 className="text-2xl font-bold">Demo Request Received!</h3>
-                      <p className="text-[14px] text-gray-400 max-w-md mx-auto leading-relaxed">
+                      <p className="text-[14px] text-gray-300 max-w-md mx-auto leading-relaxed">
                         Thank you, <strong className="text-white">{formData.name}</strong>. Our team will review your details for <strong className="text-white">{formData.schoolName}</strong> and contact you at <span className="font-mono text-indigo-400">{formData.email}</span> within 24 hours.
                       </p>
                       <div className="pt-4">
@@ -177,7 +177,7 @@ export default function Contact() {
                             setIsSubmitted(false);
                             setFormData({ name: '', schoolName: '', email: '', phone: '', message: '' });
                           }}
-                          className="px-5 py-2.5 text-[13px] font-semibold text-gray-300 bg-white/[0.06] backdrop-blur-xl border border-white/10 hover:border-white/20 rounded-lg transition-all cursor-pointer"
+                          className="px-5 py-2.5 text-sm font-semibold text-gray-300 bg-white/[0.06] backdrop-blur-xl border border-white/10 hover:border-white/20 rounded-lg transition-all cursor-pointer"
                         >
                           Submit Another Inquiry
                         </button>
@@ -190,14 +190,14 @@ export default function Contact() {
                       <h2 className="text-xl font-bold tracking-tight">
                         Request a <span className="gradient-text">Live School Demo</span>
                       </h2>
-                      <p className="text-[13px] text-gray-400">
+                      <p className="text-sm text-gray-300">
                         Fill out the form below and an education specialist will schedule a custom walkthrough.
                       </p>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <label className="text-[12px] font-semibold text-gray-300 flex items-center gap-1.5">
+                        <label className="text-xs font-semibold text-gray-300 flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-gray-300" /> Full Name *
                         </label>
                         <input
@@ -206,12 +206,12 @@ export default function Contact() {
                           value={formData.name}
                           onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                           placeholder="e.g. Your Full Name"
-                          className="w-full text-[13px] font-medium bg-white/5 border border-white/10 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50 placeholder:text-gray-400"
+                          className="w-full text-sm font-medium bg-white/5 border border-white/10 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50 placeholder:text-gray-300"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-[12px] font-semibold text-gray-300 flex items-center gap-1.5">
+                        <label className="text-xs font-semibold text-gray-300 flex items-center gap-1.5">
                           <SchoolIcon className="w-3.5 h-3.5 text-gray-300" /> School Name *
                         </label>
                         <input
@@ -220,12 +220,12 @@ export default function Contact() {
                           value={formData.schoolName}
                           onChange={(e) => setFormData({ ...formData, schoolName: e.target.value })}
                           placeholder="e.g. St. Jude Academy"
-                          className="w-full text-[13px] font-medium bg-white/5 border border-white/10 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50 placeholder:text-gray-400"
+                          className="w-full text-sm font-medium bg-white/5 border border-white/10 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50 placeholder:text-gray-300"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-[12px] font-semibold text-gray-300 flex items-center gap-1.5">
+                        <label className="text-xs font-semibold text-gray-300 flex items-center gap-1.5">
                           <Mail className="w-3.5 h-3.5 text-gray-300" /> Email Address *
                         </label>
                         <input
@@ -234,12 +234,12 @@ export default function Contact() {
                           value={formData.email}
                           onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                           placeholder="admin@school.com"
-                          className="w-full text-[13px] font-medium bg-white/5 border border-white/10 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50 placeholder:text-gray-400"
+                          className="w-full text-sm font-medium bg-white/5 border border-white/10 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50 placeholder:text-gray-300"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-[12px] font-semibold text-gray-300 flex items-center gap-1.5">
+                        <label className="text-xs font-semibold text-gray-300 flex items-center gap-1.5">
                           <Phone className="w-3.5 h-3.5 text-gray-300" /> Phone Number *
                         </label>
                         <input
@@ -248,13 +248,13 @@ export default function Contact() {
                           value={formData.phone}
                           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                           placeholder="+91 456 566 7654"
-                          className="w-full text-[13px] font-medium bg-white/5 border border-white/10 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50 placeholder:text-gray-400"
+                          className="w-full text-sm font-medium bg-white/5 border border-white/10 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50 placeholder:text-gray-300"
                         />
                       </div>
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[12px] font-semibold text-gray-300">
+                      <label className="text-xs font-semibold text-gray-300">
                         Message / Requirements
                       </label>
                       <textarea
@@ -262,19 +262,19 @@ export default function Contact() {
                         value={formData.message}
                         onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                         placeholder="Tell us about your school size, current substitute process, or features you'd like to see..."
-                        className="w-full text-[13px] font-medium bg-white/5 border border-white/10 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50 placeholder:text-gray-400 resize-none"
+                        className="w-full text-sm font-medium bg-white/5 border border-white/10 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50 placeholder:text-gray-300 resize-none"
                       ></textarea>
                     </div>
 
                     <button
                       type="submit"
-                      className="w-full py-3.5 text-[13px] font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full py-3.5 text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Send className="w-4 h-4" />
                       Submit Demo Request
                     </button>
 
-                    <p className="text-[11px] text-center text-gray-300">
+                    <p className="text-xs text-center text-gray-300">
                       We respect your privacy. SchoolShuffle does not share school information with third parties.
                     </p>
                   </form>

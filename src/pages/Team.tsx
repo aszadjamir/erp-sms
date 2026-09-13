@@ -139,7 +139,7 @@ export default function Team() {
       <section className="relative max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 pt-24 sm:pt-32 lg:pt-40 pb-20">
         <div className="max-w-3xl space-y-8">
           <FadeInUp>
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[12px] font-semibold rounded-full">
+            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-xs font-semibold rounded-full">
               <Building2 className="w-4 h-4" /> Meet the Team
             </span>
           </FadeInUp>
@@ -151,7 +151,7 @@ export default function Team() {
           </FadeInUp>
 
           <FadeInUp delay={0.2}>
-            <p className="text-lg text-gray-400 leading-relaxed max-w-2xl">
+            <p className="text-lg text-gray-300 leading-relaxed max-w-2xl">
               SchoolShuffle is built by a passionate developer who believes technology can transform how schools operate. Here's the story behind the platform.
             </p>
           </FadeInUp>
@@ -183,7 +183,7 @@ export default function Team() {
                               <div class="w-32 h-32 mx-auto rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white text-5xl font-bold mb-4">
                                 H
                               </div>
-                              <p class="text-gray-400 text-sm">Harshit Kumar</p>
+                              <p class="text-gray-300 text-sm">Harshit Kumar</p>
                             </div>
                           </div>
                         `;
@@ -198,7 +198,7 @@ export default function Team() {
                 <div>
                   <p className="text-indigo-400 font-semibold text-sm mb-1">{member.role}</p>
                   <h2 className="text-3xl lg:text-4xl font-bold text-white">{member.name}</h2>
-                  <p className="text-gray-400 mt-1 flex items-center gap-2">
+                  <p className="text-gray-300 mt-1 flex items-center gap-2">
                     <Globe className="w-4 h-4" />
                     <a href={member.contact.websiteUrl} target="_blank" rel="noopener noreferrer" className="hover:text-indigo-400 transition-colors">
                       {member.contact.website}
@@ -208,7 +208,7 @@ export default function Team() {
 
                 <div className="space-y-3">
                   <p className="text-gray-300 leading-relaxed">{member.bio}</p>
-                  <p className="text-gray-400 leading-relaxed">{member.longBio}</p>
+                  <p className="text-gray-300 leading-relaxed">{member.longBio}</p>
                 </div>
 
                 {/* Stats */}
@@ -216,7 +216,7 @@ export default function Team() {
                   {member.stats.map((stat, i) => (
                     <div key={i} className="bg-white/5 border border-white/10 rounded-xl p-4 text-center">
                       <p className="text-2xl font-bold text-white">{stat.value}</p>
-                      <p className="text-[11px] text-gray-400 mt-1">{stat.label}</p>
+                      <p className="text-xs text-gray-300 mt-1">{stat.label}</p>
                     </div>
                   ))}
                 </div>
@@ -317,13 +317,13 @@ export default function Team() {
         <FadeInUp delay={0.45}>
           <div className="space-y-8">
             <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-violet-500/10 text-violet-400 border border-violet-500/20 text-[12px] font-semibold rounded-full">
+              <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-violet-500/10 text-violet-400 border border-violet-500/20 text-xs font-semibold rounded-full">
                 <Rocket className="w-4 h-4" /> Portfolio
               </span>
               <h3 className="text-3xl sm:text-4xl font-bold text-white mt-4">
                 Selected work across products, automation, and security
               </h3>
-              <p className="text-gray-400 mt-3 leading-relaxed">
+              <p className="text-gray-300 mt-3 leading-relaxed">
                 A snapshot of the kinds of platforms and systems Harshit builds as CTO, founder, and full-stack product engineer.
               </p>
             </div>
@@ -342,12 +342,12 @@ export default function Team() {
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-3">
                         <h4 className="text-xl font-bold text-white">{project.title}</h4>
-                        <span className="text-[11px] uppercase tracking-[0.18em] text-gray-500">
+                        <span className="text-xs uppercase tracking-[0.18em] text-gray-300">
                           {project.category}
                         </span>
                       </div>
                       <p className="text-sm text-gray-300 leading-relaxed">{project.summary}</p>
-                      <p className="text-sm text-gray-400 leading-relaxed">{project.impact}</p>
+                      <p className="text-sm text-gray-300 leading-relaxed">{project.impact}</p>
                       <div className="pt-2">
                         <span className="text-xs text-indigo-300 font-medium">
                           Project {index + 1}
@@ -367,7 +367,7 @@ export default function Team() {
         <FadeInUp delay={0.5}>
           <div className="bg-gradient-to-r from-indigo-500/10 via-violet-500/10 to-blue-500/10 border border-white/10 rounded-2xl p-8 lg:p-12 text-center">
             <h3 className="text-2xl font-bold text-white mb-4">Want to Collaborate?</h3>
-            <p className="text-gray-400 mb-8 max-w-lg mx-auto">
+            <p className="text-gray-300 mb-8 max-w-lg mx-auto">
               Open to partnerships, consulting, and building innovative solutions together. Let's connect.
             </p>
             <div className="flex flex-wrap justify-center gap-4">

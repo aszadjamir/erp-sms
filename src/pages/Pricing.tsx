@@ -121,7 +121,7 @@ export default function Pricing() {
         <ParticleField count={30} />
         <div className="relative z-10 space-y-6">
           <FadeInUp>
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[12px] font-semibold rounded-full">
+            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-semibold rounded-full">
               <Crown className="w-4 h-4" /> Transparent Pricing
             </span>
           </FadeInUp>
@@ -133,7 +133,7 @@ export default function Pricing() {
           </FadeInUp>
 
           <FadeInUp delay={0.2}>
-            <p className="text-[15px] text-gray-400 max-w-2xl mx-auto leading-relaxed">
+            <p className="text-[15px] text-gray-300 max-w-2xl mx-auto leading-relaxed">
               Choose the right plan for your school's size and operational needs. All plans include full multi-tenant data isolation and secure access control.
             </p>
           </FadeInUp>
@@ -141,7 +141,7 @@ export default function Pricing() {
           {/* Billing Toggle */}
           <FadeInUp delay={0.3}>
             <div className="pt-2 flex items-center justify-center gap-3">
-              <span className={`text-[13px] font-semibold ${billingCycle === 'monthly' ? 'text-white' : 'text-gray-300'}`}>
+              <span className={`text-sm font-semibold ${billingCycle === 'monthly' ? 'text-white' : 'text-gray-300'}`}>
                 Monthly
               </span>
 
@@ -157,9 +157,9 @@ export default function Pricing() {
                 ></div>
               </button>
 
-              <span className={`text-[13px] font-semibold flex items-center gap-2 ${billingCycle === 'annual' ? 'text-white' : 'text-gray-300'}`}>
+              <span className={`text-sm font-semibold flex items-center gap-2 ${billingCycle === 'annual' ? 'text-white' : 'text-gray-300'}`}>
                 Annual
-                <span className="text-[10px] font-semibold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                <span className="text-[11px] font-semibold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full">
                   Save 20%
                 </span>
               </span>
@@ -180,7 +180,7 @@ export default function Pricing() {
                     : 'bg-white/[0.06] backdrop-blur-xl border border-white/10 hover:border-white/10'
                 }`}>
                   {plan.popular && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-[10px] font-semibold uppercase tracking-wider px-3 py-1 rounded-full flex items-center gap-1">
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-[11px] font-semibold uppercase tracking-wider px-3 py-1 rounded-full flex items-center gap-1">
                       <Sparkles className="w-3 h-3 text-amber-300" /> Most Popular
                     </div>
                   )}
@@ -191,11 +191,11 @@ export default function Pricing() {
                         <h2 className="text-xl font-bold tracking-tight">
                           {plan.name}
                         </h2>
-                        <span className="text-[10px] font-medium text-gray-400 bg-white/5 border border-white/10 px-2.5 py-1 rounded-md">
+                        <span className="text-[11px] font-medium text-gray-300 bg-white/5 border border-white/10 px-2.5 py-1 rounded-md">
                           {plan.badge}
                         </span>
                       </div>
-                      <p className="text-[13px] font-medium text-gray-400">{plan.targetAudience}</p>
+                      <p className="text-sm font-medium text-gray-300">{plan.targetAudience}</p>
                     </div>
 
                     <div className="py-4 border-y border-white/10">
@@ -204,29 +204,29 @@ export default function Pricing() {
                           <span className="text-4xl font-bold gradient-text tracking-tight">
                             ${billingCycle === 'annual' ? plan.priceAnnual : plan.priceMonthly}
                           </span>
-                          <span className="text-[13px] font-medium text-gray-400">
+                          <span className="text-sm font-medium text-gray-300">
                             / month per school
                           </span>
                         </div>
                       ) : (
                         <div className="space-y-0.5">
                           <span className="text-2xl font-bold gradient-text">Custom</span>
-                          <p className="text-[13px] font-medium text-gray-400">Tailored multi-campus licenses</p>
+                          <p className="text-sm font-medium text-gray-300">Tailored multi-campus licenses</p>
                         </div>
                       )}
                     </div>
 
-                    <p className="text-[13px] text-gray-400 leading-relaxed">
+                    <p className="text-sm text-gray-300 leading-relaxed">
                       {plan.description}
                     </p>
 
                     <div className="space-y-3 pt-1">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-300">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-gray-300">
                         Included Features
                       </span>
                       <ul className="space-y-2.5">
                         {plan.features.map((feat, idx) => (
-                          <li key={idx} className="flex items-start gap-2.5 text-[13px] font-medium text-gray-300">
+                          <li key={idx} className="flex items-start gap-2.5 text-sm font-medium text-gray-300">
                             <Check className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
                             <span>{feat}</span>
                           </li>
@@ -238,7 +238,7 @@ export default function Pricing() {
                   <div className="pt-5 border-t border-white/10">
                     <Link
                       to="/contact"
-                      className={`w-full py-3 px-4 text-[13px] font-semibold rounded-lg transition-all duration-200 text-center block btn-press ${
+                      className={`w-full py-3 px-4 text-sm font-semibold rounded-lg transition-all duration-200 text-center block btn-press ${
                         plan.popular
                           ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white hover:from-indigo-500 hover:to-violet-500 hover:shadow-lg hover:shadow-indigo-500/25'
                           : 'bg-white/[0.06] backdrop-blur-xl border border-white/10 text-gray-300 hover:text-white hover:border-white/20 hover:bg-white/10'
@@ -264,13 +264,13 @@ export default function Pricing() {
                 <Building2 className="w-5 h-5 text-indigo-400" />
                 <h3 className="text-lg font-bold">Need Multi-School Group or District Licensing?</h3>
               </div>
-              <p className="text-[13px] text-gray-400">
+              <p className="text-sm text-gray-300">
                 We partner with school networks, district administrations, and educational trusts to provide tailored onboarding, API access, and bulk licensing.
               </p>
             </div>
             <Link
               to="/contact"
-              className="px-5 py-2.5 text-[13px] font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 rounded-lg transition-all shrink-0 flex items-center gap-2"
+              className="px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 rounded-lg transition-all shrink-0 flex items-center gap-2"
             >
               <PhoneCall className="w-4 h-4" /> Contact Enterprise
             </Link>
@@ -285,7 +285,7 @@ export default function Pricing() {
             <h2 className="text-2xl font-bold tracking-tight">
               Frequently Asked <span className="gradient-text">Questions</span>
             </h2>
-            <p className="text-[14px] text-gray-400">
+            <p className="text-[14px] text-gray-300">
               Got questions about SchoolShuffle pricing or setup? We're here to help.
             </p>
           </div>
@@ -300,7 +300,7 @@ export default function Pricing() {
                     <HelpCircle className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
                     <span>{faq.q}</span>
                   </h3>
-                  <p className="text-[13px] text-gray-400 leading-relaxed pl-6">
+                  <p className="text-sm text-gray-300 leading-relaxed pl-6">
                     {faq.a}
                   </p>
                 </div>

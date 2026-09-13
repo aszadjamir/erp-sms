@@ -93,7 +93,7 @@ export default function About() {
       <section className="relative max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 pt-24 sm:pt-32 lg:pt-40 pb-20">
         <div className="max-w-3xl space-y-8">
           <FadeInUp>
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[12px] font-semibold rounded-full">
+            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-xs font-semibold rounded-full">
               <img src="/logo.png" alt="" className="w-4 h-4 rounded" /> School Management Technology
             </span>
           </FadeInUp>
@@ -105,7 +105,7 @@ export default function About() {
           </FadeInUp>
 
           <FadeInUp delay={0.2}>
-            <p className="text-lg sm:text-xl text-gray-400 font-normal leading-relaxed max-w-2xl">
+            <p className="text-lg sm:text-xl text-gray-300 font-normal leading-relaxed max-w-2xl">
               SchoolShuffle is a smart school management platform designed to simplify teacher absence management and substitute allocation. We help schools save time, improve communication, and maintain smooth academic operations.
             </p>
           </FadeInUp>
@@ -135,7 +135,7 @@ export default function About() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
             <SlideInLeft>
               <div className="space-y-6">
-                <div className="inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-3 py-1.5 rounded-lg">
+                <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-3 py-1.5 rounded-lg">
                   <Building2 className="w-4 h-4" /> Comprehensive Solution
                 </div>
 
@@ -143,11 +143,11 @@ export default function About() {
                   What is <span className="gradient-text">SchoolShuffle</span>?
                 </h2>
 
-                <p className="text-[15px] text-gray-400 leading-relaxed">
+                <p className="text-[15px] text-gray-300 leading-relaxed">
                   SchoolShuffle is an all-in-one education technology solution built explicitly to eliminate morning administrative chaos in primary and secondary schools.
                 </p>
 
-                <p className="text-[15px] text-gray-400 leading-relaxed">
+                <p className="text-[15px] text-gray-300 leading-relaxed">
                   Our platform automates teacher absence tracking, calculates fair substitute assignments based on teacher timetables and workload constraints, and manages operational school sessions seamlessly across multiple departments.
                 </p>
 
@@ -155,13 +155,13 @@ export default function About() {
                   <TiltCard>
                     <div className="p-5 bg-white/[0.06] backdrop-blur-xl border border-white/10 rounded-xl space-y-1">
                       <span className="text-3xl font-bold gradient-text">95%</span>
-                      <p className="text-[13px] font-medium text-gray-400">Faster Proxy Resolution</p>
+                      <p className="text-sm font-medium text-gray-300">Faster Proxy Resolution</p>
                     </div>
                   </TiltCard>
                   <TiltCard>
                     <div className="p-5 bg-white/[0.06] backdrop-blur-xl border border-white/10 rounded-xl space-y-1">
                       <span className="text-3xl font-bold gradient-text">100%</span>
-                      <p className="text-[13px] font-medium text-gray-400">Classroom Coverage</p>
+                      <p className="text-sm font-medium text-gray-300">Classroom Coverage</p>
                     </div>
                   </TiltCard>
                 </div>
@@ -198,13 +198,13 @@ export default function About() {
         <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-20 sm:py-28 space-y-14">
           <FadeInUp>
             <div className="text-center max-w-2xl mx-auto space-y-4">
-              <span className="text-[12px] font-semibold uppercase tracking-wider text-rose-400 bg-rose-500/12 border border-rose-500/18 px-3 py-1.5 rounded-lg">
+              <span className="text-xs font-semibold uppercase tracking-wider text-rose-400 bg-rose-500/12 border border-rose-500/18 px-3 py-1.5 rounded-lg">
                 The Operational Challenge
               </span>
               <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">
                 Problems schools face every day
               </h2>
-              <p className="text-[14px] text-gray-400 font-medium">
+              <p className="text-[14px] text-gray-300 font-medium">
                 Managing unscheduled teacher absences manually creates ripple effects that disrupt learning, frustrate staff, and strain administrative resources.
               </p>
             </div>
@@ -219,7 +219,7 @@ export default function About() {
                       <AlertTriangle className="w-4.5 h-4.5" />
                     </div>
                     <h3 className="text-[14px] font-semibold text-white">{prob.title}</h3>
-                    <p className="text-[13px] text-gray-400 leading-relaxed">{prob.desc}</p>
+                    <p className="text-sm text-gray-300 leading-relaxed">{prob.desc}</p>
                   </div>
                 </TiltCard>
               </StaggerItem>
@@ -238,20 +238,20 @@ export default function About() {
               </div>
               <div className="relative flex flex-col md:flex-row items-center justify-between gap-8">
                 <div className="space-y-4 max-w-2xl">
-                  <span className="inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-gray-400 bg-white/5 border border-white/10 px-3 py-1.5 rounded-lg">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-300 bg-white/5 border border-white/10 px-3 py-1.5 rounded-lg">
                     <Target className="w-4 h-4 text-amber-400" /> Our Core Mission
                   </span>
                   <h2 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
                     Transforming school operations through <span className="gradient-text">intelligent automation</span>
                   </h2>
-                  <p className="text-[14px] text-gray-400 leading-relaxed">
+                  <p className="text-[14px] text-gray-300 leading-relaxed">
                     SchoolShuffle aims to transform school operations through technology by providing reliable automation and better coordination. We empower educators to focus on teaching while our engine handles operational coordination.
                   </p>
                 </div>
                 <div className="shrink-0 bg-white/[0.06] backdrop-blur-xl border border-white/10 p-8 rounded-xl text-center space-y-3">
                   <Award className="w-10 h-10 text-amber-400 mx-auto" />
-                  <p className="text-[13px] font-semibold text-white">Trusted K-12 Architecture</p>
-                  <p className="text-[11px] text-gray-400">Built for Modern Educational Standards</p>
+                  <p className="text-sm font-semibold text-white">Trusted K-12 Architecture</p>
+                  <p className="text-xs text-gray-300">Built for Modern Educational Standards</p>
                 </div>
               </div>
             </div>
@@ -264,13 +264,13 @@ export default function About() {
         <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-20 sm:py-28 space-y-14">
           <FadeInUp>
             <div className="text-center max-w-2xl mx-auto space-y-4">
-              <span className="text-[12px] font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-3 py-1.5 rounded-lg">
+              <span className="text-xs font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-3 py-1.5 rounded-lg">
                 Proven Advantages
               </span>
               <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">
                 Why choose <span className="gradient-text">SchoolShuffle</span>
               </h2>
-              <p className="text-[14px] text-gray-400 font-medium">
+              <p className="text-[14px] text-gray-300 font-medium">
                 Designed specifically for school leaders, department heads, and academic administrators.
               </p>
             </div>
@@ -287,7 +287,7 @@ export default function About() {
                         <Icon className="w-4.5 h-4.5" />
                       </div>
                       <h3 className="text-[14px] font-semibold text-white">{b.title}</h3>
-                      <p className="text-[13px] text-gray-400 leading-relaxed">{b.desc}</p>
+                      <p className="text-sm text-gray-300 leading-relaxed">{b.desc}</p>
                     </div>
                   </TiltCard>
                 </StaggerItem>
@@ -305,7 +305,7 @@ export default function About() {
             <GlowOrb className="absolute -bottom-20 -left-20 w-60 h-60" color="violet" />
             <div className="relative">
               <h3 className="text-3xl font-bold tracking-tight">Ready to simplify your school operations?</h3>
-              <p className="text-[15px] text-gray-400 max-w-xl mx-auto mt-4">
+              <p className="text-[15px] text-gray-300 max-w-xl mx-auto mt-4">
                 Join forward-thinking schools using SchoolShuffle to automate daily proxy allocations and absence workflows.
               </p>
               <div className="flex justify-center pt-6">
