@@ -768,7 +768,67 @@ if (userSnapshot.empty) {
     });
   }
 
-  // A. Create Razorpay Subscription
+  // A. Activate Free Trial (no Razorpay required)
+  app.post('/api/activate-trial', async (req, res) => {
+    try {
+      const { userId, schoolId } = req.body;
+      if (!userId) {
+        return res.status(400).json({ success: false, error: 'Missing userId.' });
+      }
+
+      let user = dbData.users.find(u => u.uid === userId);
+      let school = dbData.schools.find(s => s.schoolId === (schoolId || user?.schoolId));
+
+      if (!user) {
+        user = {
+          uid: userId,
+          email: `${userId}@example.com`,
+          passwordHash: '',
+          name: 'Institution Member',
+          role: 'School Admin',
+          schoolId: schoolId || `SCH_${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+          createdAt: new Date().toISOString()
+        };
+        dbData.users.push(user);
+      }
+
+      if (!school && user.schoolId) {
+        school = {
+          schoolId: user.schoolId,
+          name: 'Partner Institution',
+          schoolCode: 'PARTNER',
+          createdAt: new Date().toISOString()
+        };
+        dbData.schools.push(school);
+      }
+
+      const trialStart = new Date().toISOString();
+      const trialEnd = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+
+      user.subscription_status = 'active_trial';
+      user.trial_start = trialStart;
+      user.trial_end = trialEnd;
+
+      if (school) {
+        school.subscription_status = 'active_trial';
+        school.trial_start = trialStart;
+        school.trial_end = trialEnd;
+      }
+
+      saveDb();
+
+      return res.status(200).json({
+        success: true,
+        subscription_status: 'active_trial',
+        trial_start: trialStart,
+        trial_end: trialEnd
+      });
+    } catch (_err: any) {
+      return res.status(500).json({ success: false, error: 'Failed to activate trial.' });
+    }
+  });
+
+  // B. Create Razorpay Subscription
   app.post('/api/billing/create-subscription', async (req, res) => {
     try {
       const { userId, schoolId } = req.body;
@@ -971,6 +1031,14 @@ if (userSnapshot.empty) {
       const trialStart = user?.trial_start || school?.trial_start || null;
       const trialEnd = user?.trial_end || school?.trial_end || null;
 
+      let resolvedStatus = status;
+      if (status === 'active_trial' && trialEnd && new Date(trialEnd) < new Date()) {
+        resolvedStatus = 'expired';
+        if (user) user.subscription_status = 'expired';
+        if (school) school.subscription_status = 'expired';
+        saveDb();
+      }
+
       const schoolKeyId = (school && school.custom_razorpay_key_id)
         ? school.custom_razorpay_key_id.trim().replace(/^['"]|['"]$/g, '')
         : (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || null);
@@ -979,7 +1047,7 @@ if (userSnapshot.empty) {
         success: true,
         razorpay_customer_id: user?.razorpay_customer_id || school?.razorpay_customer_id || null,
         razorpay_subscription_id: user?.razorpay_subscription_id || school?.razorpay_subscription_id || null,
-        subscription_status: status,
+        subscription_status: resolvedStatus,
         trial_start: trialStart,
         trial_end: trialEnd,
         razorpay_key_id: schoolKeyId

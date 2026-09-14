@@ -99,7 +99,15 @@ export default function App() {
   const [codeCopied, setCodeCopied] = useState(false);
 
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>(() => {
-    return localStorage.getItem('school_subscription_status') || 'unsubscribed';
+    const stored = localStorage.getItem('school_subscription_status') || 'unsubscribed';
+    if (stored === 'active_trial') {
+      const trialEnd = localStorage.getItem('school_trial_end_date');
+      if (trialEnd && new Date(trialEnd) < new Date()) {
+        localStorage.setItem('school_subscription_status', 'expired');
+        return 'expired';
+      }
+    }
+    return stored;
   });
 
   const [hasActivatedTrial, setHasActivatedTrial] = useState<boolean>(() => {
@@ -337,6 +345,14 @@ if (currentUser.schoolId) {
       .then(res => res.json())
       .then(data => {
         if (data.success) {
+          if (data.subscription_status === 'active_trial' && data.trial_end) {
+            localStorage.setItem('school_trial_end_date', data.trial_end);
+            if (new Date(data.trial_end) < new Date()) {
+              setSubscriptionStatus('expired');
+              localStorage.setItem('school_subscription_status', 'expired');
+              return;
+            }
+          }
           if (data.subscription_status) {
             setSubscriptionStatus(data.subscription_status);
             localStorage.setItem('school_subscription_status', data.subscription_status);
@@ -346,6 +362,9 @@ if (currentUser.schoolId) {
             localStorage.setItem('school_trial_start_date', data.trial_start);
             setHasActivatedTrial(true);
             localStorage.setItem('school_has_activated_trial', 'true');
+          }
+          if (data.trial_end) {
+            localStorage.setItem('school_trial_end_date', data.trial_end);
           }
         }
       })
@@ -410,19 +429,22 @@ return () => billingController.abort();
     localStorage.setItem('school_trial_start_date', nowStr);
     localStorage.setItem('school_subscription_status', 'active_trial');
 
-    // Opt-in background update to server if possible
-    fetch('/api/verify-payment', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userId: currentUser.uid,
-        schoolId: currentUser.schoolId,
-        razorpay_order_id: 'order_trial_opt_in',
-        razorpay_payment_id: 'pay_trial_opt_in',
-        razorpay_signature: 'trial_signature_hash',
-        trial_start: nowStr
-      })
-    }).catch(err => { if (import.meta.env.DEV) console.warn("Background trial start sync warning:", err); });
+    try {
+      const res = await fetch('/api/activate-trial', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: currentUser.uid,
+          schoolId: currentUser.schoolId
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.trial_end) {
+        localStorage.setItem('school_trial_end_date', data.trial_end);
+      }
+    } catch (err) {
+      if (import.meta.env.DEV) console.warn("Trial activation sync warning:", err);
+    }
   };
 
   const handleSelectPayment = async () => {

@@ -339,23 +339,16 @@ const handleActivateTrial = async () => {
 
     const trialStart = new Date();
     const trialEnd = new Date();
-
     trialEnd.setDate(trialEnd.getDate() + 14);
 
-    localStorage.setItem(
-      'school_subscription_status',
-      'active_trial'
-    );
+    localStorage.setItem('school_subscription_status', 'active_trial');
+    localStorage.setItem('school_trial_start_date', trialStart.toISOString());
+    localStorage.setItem('school_trial_end_date', trialEnd.toISOString());
+    localStorage.setItem('school_has_activated_trial', 'true');
 
-    localStorage.setItem(
-      'school_trial_start_date',
-      trialStart.toISOString()
-    );
-
-    localStorage.setItem(
-      'school_trial_end_date',
-      trialEnd.toISOString()
-    );
+    if (onSubscriptionActive) {
+      onSubscriptionActive('active_trial');
+    }
 
     setBillingInfo(previous => ({
       ...previous,
@@ -365,13 +358,31 @@ const handleActivateTrial = async () => {
       trial_end: trialEnd.toISOString()
     }));
 
-    setSuccessMsg(
-      'Your 14-day trial has been activated successfully.'
-    );
+    setSuccessMsg('Your 14-day trial has been activated successfully.');
+
+    try {
+      const res = await fetch('/api/activate-trial', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: currentUser.uid,
+          schoolId: currentUser.schoolId
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.trial_end) {
+        localStorage.setItem('school_trial_end_date', data.trial_end);
+        setBillingInfo(prev => ({
+          ...prev,
+          trial_start: data.trial_start,
+          trial_end: data.trial_end
+        }));
+      }
+    } catch (syncErr) {
+      if (import.meta.env.DEV) console.warn('Trial activation sync warning:', syncErr);
+    }
   } catch (_error) {
-    setErrorMsg(
-      'Failed to activate the free trial.'
-    );
+    setErrorMsg('Failed to activate the free trial.');
   }
 };
   // Unified Standard Orders checkout launcher
